@@ -2,7 +2,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.core.constants import DeleteConstants, SeedConstants
+from app.core.constants import SeedConstants
 from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.data.usuario_data import UsuarioData
@@ -21,10 +21,15 @@ def get_current_user(
     usuario = UsuarioData.get_by_id(db, user_id)
     if usuario is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario inativo ou inexistente")
-    return UsuarioLogado(id=usuario.id, email=usuario.email, id_perfil=usuario.id_perfil)
+    return UsuarioLogado(
+        id=usuario.id, email=usuario.email, id_perfil=usuario.id_perfil,
+        must_change_password=usuario.alterar_senha == "T",
+    )
 
 
 def require_admin(current_user: UsuarioLogado = Depends(get_current_user)) -> UsuarioLogado:
+    if current_user.must_change_password:
+        raise HTTPException(status_code=403, detail="Troca de senha obrigatoria: POST /api/v1/auth/change-password")
     if current_user.id_perfil != SeedConstants.ADMIN.PERFIL_ID:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Usuario sem permissao")
     return current_user

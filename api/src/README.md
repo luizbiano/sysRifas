@@ -2,34 +2,33 @@
 
 API FastAPI + PostgreSQL + SQLAlchemy. Arquitetura Controller → Service → Data.
 
-## Configuracao local
+## Primeiro uso
 
-1. Copie `.env.example` para `.env`, ajuste POSTGRES_PASSWORD, DATABASE_URL, JWT_SECRET_KEY e credenciais do admin.
-2. Execute `docker compose up --build -d` na pasta `api/src`.
-3. Para **banco novo**, crie o esquema: `docker compose exec api alembic upgrade head`.
-4. Para **banco novo**, inicialize o admin: `docker compose exec api python -m app.seed.initial_data`.
-5. Consulte `http://localhost:8000/docs` e `http://localhost:8000/health`.
+1. Copie `.env.example` para `.env`. Configure `POSTGRES_PASSWORD`, `DATABASE_URL` (com caracteres especiais da senha codificados para URL), `JWT_SECRET_KEY` e `SYS_USER_ADMIN`.
+2. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_STARTTLS` (porta 587) ou `SMTP_SSL` (porta 465). O projeto exige transporte SMTP criptografado.
+3. Execute `docker compose up --build -d`.
+4. Como a primeira inicializacao ocorre antes do esquema existir, execute `docker compose exec api alembic upgrade head` e entao **`docker compose restart api`**.
+5. Ao reiniciar, o sistema cria perfil e admin (ID 001), gera senha temporaria via `secrets`, armazena somente hash Argon2 e envia e-mail a `SYS_USER_ADMIN`. O procedimento nao acontece novamente enquanto o admin existir. Se SMTP falhar, a transacao e desfeita e a API nao inicia; confira `docker compose logs api` e corrija o SMTP.
 
-**Banco existente:** backup obrigatório. O `init.sql` legado possui diferenças em nomes/colunas em relação aos models. **Não aplique** o baseline `0001_initial` diretamente em banco com tabelas existentes: compare o esquema e estabeleça plano de migração/estampagem (`alembic stamp`) conforme o estado real. Não apague volumes.
+**Nao execute `python -m app.seed.initial_data` manualmente:** o bootstrap agora faz parte da inicializacao da API, depois das migracoes. Nunca compartilhe o `.env` ou senha recebida.
 
-### Credenciais administrativas legadas
-O login novo rejeita senhas em texto puro. Para recuperar acesso ao admin `001` **somente após validar seu banco**, configure uma senha forte no `.env` e execute manualmente:
+## Primeiro acesso do administrador
 
-`docker compose exec api python -m app.seed.rotate_admin_password`
+1. Consulte o e-mail de `SYS_USER_ADMIN`.
+2. Abra `http://localhost:8000/docs` e chame `POST /api/v1/auth/login` com o e-mail e a senha temporaria.
+3. A resposta inclui `must_change_password: true`. Clique em **Authorize** e informe o access token.
+4. Chame `POST /api/v1/auth/change-password` com `senha_atual` e `nova_senha` (minimo 12 caracteres).
+5. Enquanto nao trocar a senha, APIs administrativas retornam HTTP 403. Apos troca, chame `/auth/me` e use as APIs normalmente.
 
-O script substitui a senha do usuário `001` por hash Argon2. Remova BOOTSTRAP_ADMIN_PASSWORD do ambiente após utilizá-la se não precisar mais dela. Outros usuários com senhas legadas precisarão de redefinição controlada; não existe fallback inseguro.
+O e-mail de bootstrap so e disparado quando o administrador ainda nao existe. Alterar `SYS_USER_ADMIN` em instalacao ativa nao altera a conta existente.
 
-## Endpoints
-- `POST /api/v1/auth/login` — JSON `{"email":"...","senha":"..."}`
-- `GET /api/v1/auth/me` — header `Authorization: Bearer <access_token>`
-- CRUD administrativo: `/api/v1/usuario/` e `/api/v1/perfil/`.
-
-As rotas protegidas não recebem mais `email` como prova de identidade. Respostas de usuário excluem senha.
+## Observacoes de seguranca e ambiente
+- Mensagens por SMTP incluem senha temporaria. Para producao, preferir convite com link de uso unico; e-mail nao garante confidencialidade.
+- A entrega de e-mails e o commit do banco nao formam uma transacao atomica: caso o e-mail seja aceito e o commit falhe, o bootstrap podera ser repetido ao reiniciar. Para ambientes de alta disponibilidade, utilizar outbox + tokens de ativacao.
+- Nao aplique `0001_initial` em banco antigo sem validar esquema. Em banco novo, `alembic upgrade head` aplica 0001 e 0002.
+- API e banco devem permanecer em rede Docker; nao e necessario expor porta 5432 para o Windows.
 
 ## Testes
 `docker compose exec api pytest -q`
 
-## Sprint 01 (parcial)
-Já incluídos: autenticação JWT, senhas Argon2, RBAC inicial, auditoria, acesso administrativo aos CRUDs, baseline de banco novo e testes unitários iniciais.
-
-**Ainda pendentes:** executar testes/integração Docker em ambiente real; validação do esquema e migração de banco legado; transações compostas; autorização Vendedor/Comprador; regras finais de cadastro público e recuperação de senha.
+Sprint 01 ainda nao homologada; validar SMTP, migracoes, criacao automatica e login em ambiente local antes do merge.
