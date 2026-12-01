@@ -4,27 +4,32 @@ API FastAPI + PostgreSQL + SQLAlchemy. Arquitetura Controller → Service → Da
 
 ## Configuracao local
 
-1. Copie `.env.example` para `.env` e ajuste as credenciais e uma chave JWT aleatoria.
+1. Copie `.env.example` para `.env`, ajuste POSTGRES_PASSWORD, DATABASE_URL, JWT_SECRET_KEY e credenciais do admin.
 2. Execute `docker compose up --build -d` na pasta `api/src`.
-3. Consulte `http://localhost:8000/docs` e `/health`.
+3. Para **banco novo**, crie o esquema: `docker compose exec api alembic upgrade head`.
+4. Para **banco novo**, inicialize o admin: `docker compose exec api python -m app.seed.initial_data`.
+5. Consulte `http://localhost:8000/docs` e `http://localhost:8000/health`.
 
-**Importante:** esta branch nao cria tabelas automaticamente. Para banco novo, aplique as migracoes Alembic quando disponibilizadas antes de executar o seed. Para banco existente, preserve o volume e faca backup antes de qualquer alteracao de esquema.
+**Banco existente:** backup obrigatório. O `init.sql` legado possui diferenças em nomes/colunas em relação aos models. **Não aplique** o baseline `0001_initial` diretamente em banco com tabelas existentes: compare o esquema e estabeleça plano de migração/estampagem (`alembic stamp`) conforme o estado real. Não apague volumes.
 
-## Bootstrap administrativo
+### Credenciais administrativas legadas
+O login novo rejeita senhas em texto puro. Para recuperar acesso ao admin `001` **somente após validar seu banco**, configure uma senha forte no `.env` e execute manualmente:
 
-Execute uma unica vez apos criar as tabelas:
-`docker compose exec api python -m app.seed.initial_data`
+`docker compose exec api python -m app.seed.rotate_admin_password`
 
-Se o usuario `001` ja existe com senha em texto puro, o seed nao altera a senha. Nesse caso, realize uma migracao administrativa controlada para hash Argon2. O login novo **nao aceita** senhas legadas em texto puro; nenhum usuario deve permanecer com uma senha assim.
+O script substitui a senha do usuário `001` por hash Argon2. Remova BOOTSTRAP_ADMIN_PASSWORD do ambiente após utilizá-la se não precisar mais dela. Outros usuários com senhas legadas precisarão de redefinição controlada; não existe fallback inseguro.
 
-## Autenticacao
-
+## Endpoints
 - `POST /api/v1/auth/login` — JSON `{"email":"...","senha":"..."}`
-- `GET /api/v1/auth/me` — `Authorization: Bearer <access_token>`
+- `GET /api/v1/auth/me` — header `Authorization: Bearer <access_token>`
 - CRUD administrativo: `/api/v1/usuario/` e `/api/v1/perfil/`.
 
-Endpoints protegidos nao recebem mais `email` como identidade. A resposta de usuario nao inclui senha.
+As rotas protegidas não recebem mais `email` como prova de identidade. Respostas de usuário excluem senha.
 
-## Sprint 01
+## Testes
+`docker compose exec api pytest -q`
 
-Entrega parcial de seguranca e core. Pendencias: baseline/migracoes Alembic, testes de integracao em PostgreSQL, fluxo de redefinicao de senha legada, perfis Comprador/Vendedor, e transacoes compostas para futuros processos de compra.
+## Sprint 01 (parcial)
+Já incluídos: autenticação JWT, senhas Argon2, RBAC inicial, auditoria, acesso administrativo aos CRUDs, baseline de banco novo e testes unitários iniciais.
+
+**Ainda pendentes:** executar testes/integração Docker em ambiente real; validação do esquema e migração de banco legado; transações compostas; autorização Vendedor/Comprador; regras finais de cadastro público e recuperação de senha.
