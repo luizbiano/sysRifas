@@ -2,83 +2,34 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.schema.usuario_schema import UsuarioCreate
-from app.schema.usuario_schema import UsuarioUpdateSchema
+from app.core.dependencies import require_admin
+from app.schema.auth_schema import UsuarioLogado
+from app.schema.usuario_schema import UsuarioCreate, UsuarioResponse, UsuarioUpdateSchema
 from app.service.usuario_service import UsuarioService
-from typing import List
-from app.schema.usuario_schema import UsuarioResponse
-from app.schema.auth_schema import LoginSchema
 
-router = APIRouter(
-    prefix="/usuario",
-    tags=["Usuario"]
-)
+router = APIRouter(prefix="/usuario", tags=["Usuario"])
 
-@router.get("/", response_model=List[UsuarioResponse])
-def get_all(
-    email: str,
-    db: Session = Depends(get_db)
-):
 
-    return UsuarioService.get_all(db, email)
+@router.get("/", response_model=list[UsuarioResponse])
+def get_all(db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return UsuarioService.get_all(db)
 
-@router.post("/usuario")
-def create_usuario(
-    email: str,
-    usuario: UsuarioCreate,
-    db: Session = Depends(get_db)
-):
 
-    return UsuarioService.create(db, email, usuario)
+@router.post("/", response_model=UsuarioResponse, status_code=201)
+def create_usuario(dados: UsuarioCreate, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return UsuarioService.create(db, usuario, dados)
 
-@router.delete("/{id}")
-def delete_usuario(
-    id: str,
-    email: str,
-    db: Session = Depends(get_db)
-):
 
-    return UsuarioService.delete(
-        db,
-        id,
-        email
-    )
+@router.get("/{id}", response_model=UsuarioResponse)
+def get_by_id(id: str, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return UsuarioService.get_by_id(db, id)
 
-@router.get("/{id}",response_model=UsuarioResponse)
-def get_by_id(
-    id: str,
-    email: str,
-    db: Session = Depends(get_db)
-):
 
-    return UsuarioService.get_by_id(
-        db,
-        id,
-        email
-    )
+@router.put("/{id}", response_model=UsuarioResponse)
+def update_usuario(id: str, dados: UsuarioUpdateSchema, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return UsuarioService.update(db, id, dados, usuario)
 
-@router.put("/{id}")
-def update_usuario(
-    id: str,
-    usuario_data: UsuarioUpdateSchema,
-    email: str,
-    db: Session = Depends(get_db)
-):
 
-    return UsuarioService.update(
-        db,
-        id,
-        usuario_data,
-        email
-    )
-
-@router.post("/login")
-def login(
-    login_data: LoginSchema,
-    db: Session = Depends(get_db)
-):
-
-    return UsuarioService.login(
-        db,
-        login_data
-    )
+@router.delete("/{id}", status_code=204)
+def delete_usuario(id: str, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    UsuarioService.delete(db, id, usuario)

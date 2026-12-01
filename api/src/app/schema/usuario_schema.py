@@ -1,39 +1,37 @@
-from pyclbr import Class
-from typing import Optional
-
-from pydantic import BaseModel
 from datetime import date, datetime
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-class UsuarioBase(BaseModel):
 
-    nome: str
+class UsuarioCreate(BaseModel):
+    nome: str = Field(min_length=2, max_length=100)
     dt_nascimento: date
-    email: str
-    telefone: str
-    senha: str
-    alterar_senha: str
+    email: EmailStr
+    telefone: str = Field(min_length=8, max_length=20)
+    senha: str = Field(min_length=8, max_length=128)
+    alterar_senha: str = "F"
     id_perfil: str
 
-class UsuarioCreate(UsuarioBase):
 
-    pass
-
-class UsuarioResponse(UsuarioBase):
-
+class UsuarioResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: str
+    nome: str
+    dt_nascimento: date
+    email: EmailStr
+    telefone: str
+    alterar_senha: str
+    id_perfil: str
     dt_inclusao: datetime
     usr_inclusao: str
-
     dt_modificacao: datetime
     usr_modificacao: str
 
 
 class UsuarioUpdateSchema(BaseModel):
-
-    nome: Optional[str] = None
-    dt_nascimento: Optional[date] = None
-    email: Optional[str] = None
-    telefone: Optional[str] = None
-    senha: Optional[str] = None
-    alterar_senha: Optional[str] = None
-    id_perfil: Optional[str] = None
+    nome: str | None = None
+    dt_nascimento: date | None = None
+    email: EmailStr | None = None
+    telefone: str | None = None
+    senha: str | None = Field(default=None, min_length=8, max_length=128)
+    alterar_senha: str | None = None
+    id_perfil: str | None = None
