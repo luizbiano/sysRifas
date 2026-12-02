@@ -2,83 +2,57 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.schema.usuario_schema import UsuarioCreate
-from app.schema.usuario_schema import UsuarioUpdateSchema
-from app.service.usuario_service import UsuarioService
-from typing import List
-from app.schema.usuario_schema import UsuarioResponse
-from app.schema.auth_schema import LoginSchema
-
-router = APIRouter(
-    prefix="/usuario",
-    tags=["Usuario"]
+from app.core.dependencies import require_active_session, require_admin
+from app.schema.auth_schema import UsuarioLogado
+from app.schema.usuario_schema import (
+    CompradorRegister, UsuarioCreate, UsuarioMeUpdate, UsuarioResponse,
+    UsuarioUpdateSchema,
 )
+from app.service.usuario_service import UsuarioService
 
-@router.get("/", response_model=List[UsuarioResponse])
-def get_all(
-    email: str,
-    db: Session = Depends(get_db)
+router = APIRouter(prefix="/usuario", tags=["Usuario"])
+
+
+@router.post("/register", response_model=UsuarioResponse, status_code=201)
+def register_comprador(dados: CompradorRegister, db: Session = Depends(get_db)):
+    """Autocadastro publico, sempre com perfil Comprador (003)."""
+    return UsuarioService.register_comprador(db, dados)
+
+
+@router.get("/me", response_model=UsuarioResponse)
+def get_me(db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_active_session)):
+    return UsuarioService.get_by_id(db, usuario.id)
+
+
+@router.put("/me", response_model=UsuarioResponse)
+def update_me(
+    dados: UsuarioMeUpdate,
+    db: Session = Depends(get_db),
+    usuario: UsuarioLogado = Depends(require_active_session),
 ):
+    return UsuarioService.update_me(db, usuario, dados)
 
-    return UsuarioService.get_all(db, email)
 
-@router.post("/usuario")
-def create_usuario(
-    email: str,
-    usuario: UsuarioCreate,
-    db: Session = Depends(get_db)
-):
+@router.get("/", response_model=list[UsuarioResponse])
+def get_all(db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return UsuarioService.get_all(db)
 
-    return UsuarioService.create(db, email, usuario)
 
-@router.delete("/{id}")
-def delete_usuario(
-    id: str,
-    email: str,
-    db: Session = Depends(get_db)
-):
+@router.post("/", response_model=UsuarioResponse, status_code=201)
+def create_usuario(dados: UsuarioCreate, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return UsuarioService.create(db, usuario, dados)
 
-    return UsuarioService.delete(
-        db,
-        id,
-        email
-    )
 
-@router.get("/{id}",response_model=UsuarioResponse)
-def get_by_id(
-    id: str,
-    email: str,
-    db: Session = Depends(get_db)
-):
+@router.get("/{id}", response_model=UsuarioResponse)
+def get_by_id(id: str, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return UsuarioService.get_by_id(db, id)
 
-    return UsuarioService.get_by_id(
-        db,
-        id,
-        email
-    )
 
-@router.put("/{id}")
-def update_usuario(
-    id: str,
-    usuario_data: UsuarioUpdateSchema,
-    email: str,
-    db: Session = Depends(get_db)
-):
+@router.put("/{id}", response_model=UsuarioResponse)
+def update_usuario(id: str, dados: UsuarioUpdateSchema, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return UsuarioService.update(db, id, dados, usuario)
 
-    return UsuarioService.update(
-        db,
-        id,
-        usuario_data,
-        email
-    )
 
-@router.post("/login")
-def login(
-    login_data: LoginSchema,
-    db: Session = Depends(get_db)
-):
-
-    return UsuarioService.login(
-        db,
-        login_data
-    )
+@router.delete("/{id}", status_code=204)
+def delete_usuario(id: str, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    UsuarioService.delete(db, id, usuario)

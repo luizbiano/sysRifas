@@ -1,22 +1,30 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
+
+from app.controller.auth_controller import router as auth_router
 from app.controller.perfil_controller import router as perfil_router
 from app.controller.usuario_controller import router as usuario_router
-from app.core.database import Base, engine, SessionLocal
+from app.seed.initial_data import bootstrap_admin_on_startup
 
-# IMPORTAR TODOS OS MODELS
-from app.model.perfil_model import PerfilModel
-from app.model.usuario_model import UsuarioModel
-from app.seed.initial_data import create_initial_data
 
-app = FastAPI()
-app.include_router(perfil_router)
-app.include_router(usuario_router)
-Base.metadata.create_all(bind=engine)
-db = SessionLocal()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Realizado apos o Alembic. Se SMTP falhar, startup falha e nenhum
+    # administrador incompleto e persistido; reiniciar apos corrigir config.
+    bootstrap_admin_on_startup()
+    yield
 
-create_initial_data(db)
 
-db.close()
+app = FastAPI(title="sysRifas API", version="0.1.0", lifespan=lifespan)
+app.include_router(auth_router, prefix="/api/v1")
+app.include_router(perfil_router, prefix="/api/v1")
+app.include_router(usuario_router, prefix="/api/v1")
+
+
+@app.get("/health", tags=["Health"])
+def health():
+    return {"status": "ok"}
+
 
 @app.get("/")
 def home():
