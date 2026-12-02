@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends
+from app.schema.pagination_schema import Page, page_response
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -41,6 +42,18 @@ def get_all(db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(requ
 @router.post("/", response_model=UsuarioResponse, status_code=201)
 def create_usuario(dados: UsuarioCreate, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
     return UsuarioService.create(db, usuario, dados)
+
+
+
+@router.get("/page", response_model=Page[UsuarioResponse])
+def get_page(
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    usuario: UsuarioLogado = Depends(require_admin),
+):
+    rows, total = UsuarioService.get_page(db, offset, limit)
+    return page_response(rows, total, offset, limit)
 
 
 @router.get("/{id}", response_model=UsuarioResponse)
