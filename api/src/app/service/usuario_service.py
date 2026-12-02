@@ -1,142 +1,123 @@
-import email
+from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from app.core.constants import MessageConstants, FieldConstants
-from app.data.perfil_data import PerfilData
+from sqlalchemy.exc import IntegrityError
+
+from app.core.constants import DeleteConstants, SeedConstants
+from app.core.security import hash_password
 from app.data.usuario_data import UsuarioData
+from app.model.perfil_model import PerfilModel
 from app.model.usuario_model import UsuarioModel
-from datetime import datetime
 
-from app.service.auth_service import AuthService
+ALLOWED_ROLES = {
+    SeedConstants.ADMIN.PERFIL_ID,
+    SeedConstants.VENDEDOR.PERFIL_ID,
+    SeedConstants.COMPRADOR.PERFIL_ID,
+}
+
+
 class UsuarioService:
-
     @staticmethod
-    def get_all(db, email):
-
-        if not email:
-            raise Exception(MessageConstants.CAMPO_OBRIGATORIO +" - "+ FieldConstants.EMAIL)
-
-        #AuthService.validar_admin(db, email)
-        usuario_logado = AuthService.get_usuario_logado(db, email)
-        AuthService.validar_admin(usuario_logado)
-
+    def get_all(db):
         return UsuarioData.get_all(db)
-    
+
     @staticmethod
-    def create(db, email: str, usuario_data):
+    def get_page(db, offset, limit):
+        return UsuarioData.get_page(db, offset, limit)
 
-        if not email:
-            raise Exception(MessageConstants.CAMPO_OBRIGATORIO +" - "+ FieldConstants.EMAIL)
-
-        #AuthService.validar_admin(db, email)    
-        usuario_logado = AuthService.get_usuario_logado(db, email)
-        AuthService.validar_admin(usuario_logado)
-
-        novo_id = UsuarioData.get_next_id(db)
-
-        novo_usuario = UsuarioModel(
-            #id=usuario_data.id,
-            id=novo_id,
-            nome=usuario_data.nome,
-            dt_nascimento=usuario_data.dt_nascimento,
-            email=usuario_data.email,
-            telefone=usuario_data.telefone,
-            senha=usuario_data.senha,
-            alterar_senha=usuario_data.alterar_senha,
-            id_perfil=usuario_data.id_perfil,
-
-            dt_inclusao=datetime.now(),
-            dt_modificacao=datetime.now(),
-
-            usr_inclusao=usuario_logado.id,
-            usr_modificacao=usuario_logado.id
-        )
-
-        return UsuarioData.create(db, novo_usuario)
-    
     @staticmethod
-    def delete(db, id: str, email: str):
-
-        #AuthService.validar_admin(db, email)
-        usuario_logado = AuthService.get_usuario_logado(db, email)
-        AuthService.validar_admin(usuario_logado)
-
+    def get_by_id(db, id):
         usuario = UsuarioData.get_by_id(db, id)
-
         if not usuario:
-
-            raise HTTPException(
-                status_code=404,
-                detail=MessageConstants.NAO_ENCONTRADO +" - "+ FieldConstants.USUARIO
-            )
-
-        if id == "001":
-            raise HTTPException(
-                status_code=400,
-                detail=MessageConstants.NAO_EXCLUIR +" - "+ FieldConstants.USUARIO
-            )
-
-        return UsuarioData.soft_delete(
-            db,
-            usuario,
-            usuario_logado.id
-        )
-    
-    @staticmethod
-    def get_by_id(db, id: str, email: str):
-
-        #AuthService.validar_admin(db, email)
-        usuario_logado = AuthService.get_usuario_logado(db, email)
-        AuthService.validar_admin(usuario_logado)
-
-        usuario = UsuarioData.get_by_id(db, id)
-
-        if not usuario:
-
-            raise HTTPException(
-                status_code=404,
-                detail=MessageConstants.NAO_ENCONTRADO +" - "+ FieldConstants.USUARIO
-            )
-
+            raise HTTPException(404, "Usuario nao encontrado")
         return usuario
-    
+
     @staticmethod
-    def update(db, id: str, usuario_data, email: str):
+    def _validate_role(db, id_perfil):
+        if id_perfil not in ALLOWED_ROLES:
+            raise HTTPException(400, "Perfil de acesso invalido")
+        perfil = db.get(PerfilModel, id_perfil)
+        if perfil is None or perfil.fl_delete != DeleteConstants.ATIVO:
+            raise HTTPException(400, "Perfil de acesso nao cadastrado ou inativo")
 
-        #AuthService.validar_admin(db, email)
-        usuario_logado = AuthService.get_usuario_logado(db, email)
-        AuthService.validar_admin(usuario_logado)
-
-        if id == "001":
-
-            raise HTTPException(
-                status_code=403,
-                detail=MessageConstants.NAO_ALTERAR +" - "+ FieldConstants.USUARIO
+    @staticmethod
+    def _create(db, dados, profile_id, created_by, must_change_password="F"):
+        UsuarioService._validate_role(db, profile_id)
+        # A unicidade final e garantida tambem pela constraint do PostgreSQL.
+        email = str(dados.email).strip().lower()
+        if UsuarioData.get_by_email(db, email):
+            raise HTTPException(409, "E-mail ja cadastrado")
+        try:
+            novo = UsuarioModel(
+                id=UsuarioData.get_next_id(db),
+                nome=dados.nome, dt_nascimento=dados.dt_nascimento,
+                email=email, telefone=dados.telefone,
+                senha=hash_password(dados.senha), alterar_senha=must_change_password,
+                id_perfil=profile_id,
+                usr_inclusao=created_by, usr_modificacao=created_by,
             )
+            return UsuarioData.create(db, novo)
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "E-mail ou identificador ja cadastrado")
 
-        usuario = UsuarioData.update(
-            db,
-            id,
-            usuario_data,
-            usuario_logado.id
+    @staticmethod
+    def register_comprador(db, dados):
+        # Nunca aceitar id_perfil, alterar_senha nem campos de auditoria do visitante.
+        return UsuarioService._create(
+            db, dados, SeedConstants.COMPRADOR.PERFIL_ID, SeedConstants.SYSTEM.USER
         )
 
-        if not usuario:
+    @staticmethod
+    def create(db, actor, dados):
+        # Endpoint administrativo: permitir apenas perfis de acesso predefinidos.
+        if dados.alterar_senha not in ("F", "T"):
+            raise HTTPException(400, "Indicador de troca de senha invalido")
+        return UsuarioService._create(
+            db, dados, dados.id_perfil, actor.id, dados.alterar_senha
+        )
 
-            raise HTTPException(
-                status_code=404,
-                detail=MessageConstants.NAO_ENCONTRADO +" - "+ FieldConstants.USUARIO
-            )
-
+    @staticmethod
+    def update_me(db, actor, dados):
+        usuario = UsuarioService.get_by_id(db, actor.id)
+        patch = dados.model_dump(exclude_unset=True, exclude_none=True)
+        if not patch or not UsuarioData.update_fields(usuario, patch):
+            raise HTTPException(400, "Nenhuma alteracao realizada")
+        usuario.dt_modificacao = datetime.now(timezone.utc).replace(tzinfo=None)
+        usuario.usr_modificacao = actor.id
+        try:
+            db.commit()
+            db.refresh(usuario)
+        except Exception:
+            db.rollback()
+            raise
         return usuario
-    
+
     @staticmethod
-    def login(db, login_data):
+    def update(db, id, dados, actor):
+        if id == SeedConstants.ADMIN.USUARIO_ID:
+            raise HTTPException(403, "Usuario padrao protegido")
+        patch = dados.model_dump(exclude_unset=True)
+        if "senha" in patch or "alterar_senha" in patch:
+            raise HTTPException(403, "Senha e troca obrigatoria devem ser tratadas pelo fluxo de autenticacao")
+        if "id_perfil" in patch:
+            UsuarioService._validate_role(db, patch["id_perfil"])
+        usuario = UsuarioService.get_by_id(db, id)
+        if not UsuarioData.update_fields(usuario, patch):
+            raise HTTPException(400, "Nenhuma alteracao realizada")
+        usuario.dt_modificacao = datetime.now(timezone.utc).replace(tzinfo=None)
+        usuario.usr_modificacao = actor.id
+        try:
+            db.commit()
+            db.refresh(usuario)
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "E-mail ja cadastrado")
+        return usuario
 
-        usuario = UsuarioData.login(
-            db,
-            login_data.email,
-            login_data.senha
-        )
-
-        return usuario is not None
+    @staticmethod
+    def delete(db, id, actor):
+        if id == SeedConstants.ADMIN.USUARIO_ID or id == actor.id:
+            raise HTTPException(403, "Usuario protegido")
+        usuario = UsuarioService.get_by_id(db, id)
+        UsuarioData.soft_delete(db, usuario, actor.id)

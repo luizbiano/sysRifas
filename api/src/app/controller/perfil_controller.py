@@ -1,78 +1,48 @@
-from fastapi import APIRouter
-from fastapi import Depends
+from app.schema.pagination_schema import Page, page_response
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
-from app.schema.perfil_schema import PerfilCreate
+
+from app.core.database import get_db
+from app.core.dependencies import require_admin
+from app.schema.auth_schema import UsuarioLogado
+from app.schema.perfil_schema import PerfilCreate, PerfilResponse, PerfilUpdateSchema
 from app.service.perfil_service import PerfilService
-from app.schema.perfil_schema import PerfilUpdateSchema 
-from app.core.database import SessionLocal
-from typing import List
-from app.schema.perfil_schema import PerfilResponse
 
-router = APIRouter(
-    prefix="/perfil",
-    tags=["Perfil"]
-)
+router = APIRouter(prefix="/perfil", tags=["Perfil"])
 
-def get_db():
 
-    db = SessionLocal()
+@router.get("/", response_model=list[PerfilResponse])
+def get_all(db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return PerfilService.get_all(db)
 
-    try:
-        yield db
 
-    finally:
-        db.close()
+@router.post("/", response_model=PerfilResponse, status_code=201)
+def create_perfil(dados: PerfilCreate, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return PerfilService.create(db, usuario, dados)
 
-@router.get("/",response_model=List[PerfilResponse])
-def get_all(email: str, db: Session = Depends(get_db)):
-    return PerfilService.get_all(db,email)
 
-@router.post("/perfil")
-def create_perfil(
-    email: str,
-    perfil: PerfilCreate,
-    db: Session = Depends(get_db)
+
+@router.get("/page", response_model=Page[PerfilResponse])
+def get_page(
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    usuario: UsuarioLogado = Depends(require_admin),
 ):
+    rows, total = PerfilService.get_page(db, offset, limit)
+    return page_response(rows, total, offset, limit)
 
-    return PerfilService.create(db, email, perfil)
 
-@router.delete("/{id}")
-def delete_perfil(
-    id: str,
-    email: str,
-    db: Session = Depends(get_db)
-):
+@router.get("/{id}", response_model=PerfilResponse)
+def get_by_id(id: str, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return PerfilService.get_by_id(db, id)
 
-    return PerfilService.delete(
-        db,
-        id,
-        email
-    )
 
-@router.get("/{id}",response_model=PerfilResponse)
-def get_by_id(
-    id: str,
-    email: str,
-    db: Session = Depends(get_db)
-):
+@router.put("/{id}", response_model=PerfilResponse)
+def update_perfil(id: str, dados: PerfilUpdateSchema, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    return PerfilService.update(db, id, dados, usuario)
 
-    return PerfilService.get_by_id(
-        db,
-        id,
-        email
-    )
 
-@router.put("/{id}")
-def update_perfil(
-    id: str,
-    perfil_data: PerfilUpdateSchema,
-    email: str,
-    db: Session = Depends(get_db)
-):
-
-    return PerfilService.update(
-        db,
-        id,
-        perfil_data,
-        email
-    )
+@router.delete("/{id}", status_code=204)
+def delete_perfil(id: str, db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_admin)):
+    PerfilService.delete(db, id, usuario)
