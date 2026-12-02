@@ -1,4 +1,4 @@
-"""Produto catalogado e premio unitario vinculado ao saldo do produto.
+"""Catalogo e estoque de produtos, premios vinculados a produto.
 
 Revision ID: 0004_produtos_premios
 Revises: 0003_default_user_roles
@@ -30,29 +30,32 @@ def upgrade():
         sa.Column("id", sa.String(36), primary_key=True),
         sa.Column("id_vendedor", sa.String(3), sa.ForeignKey("usuario.id"), nullable=False),
         sa.Column("nome", sa.String(120), nullable=False),
-        sa.Column("descricao", sa.Text()),
-        sa.Column("categoria", sa.String(80)),
-        sa.Column("valor_referencia", sa.Numeric(12, 2)),
-        sa.Column("imagem_url", sa.String(500)),
+        sa.Column("descricao", sa.Text(), nullable=True),
+        sa.Column("categoria", sa.String(80), nullable=True),
+        sa.Column("valor_referencia", sa.Numeric(12, 2), nullable=True),
+        sa.Column("imagem_url", sa.String(500), nullable=True),
         sa.Column("estoque_total", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("estoque_disponivel", sa.Integer(), nullable=False, server_default="0"),
+        *audit_columns(),
         sa.CheckConstraint("estoque_total >= 0", name="ck_produto_estoque_total"),
         sa.CheckConstraint("estoque_disponivel >= 0", name="ck_produto_estoque_disponivel"),
         sa.CheckConstraint("estoque_disponivel <= estoque_total", name="ck_produto_estoque_limite"),
-        *audit_columns(),
     )
     op.create_index("ix_produto_id_vendedor", "produto", ["id_vendedor"])
+
     op.create_table(
         "premio",
         sa.Column("id", sa.String(36), primary_key=True),
         sa.Column("id_vendedor", sa.String(3), sa.ForeignKey("usuario.id"), nullable=False),
         sa.Column("id_produto", sa.String(36), sa.ForeignKey("produto.id"), nullable=False),
         sa.Column("titulo", sa.String(120), nullable=False),
-        sa.Column("descricao", sa.Text()),
-        sa.Column("valor_estimado", sa.Numeric(12, 2)),
+        sa.Column("descricao", sa.Text(), nullable=True),
+        sa.Column("valor_estimado", sa.Numeric(12, 2), nullable=True),
+        sa.Column("quantidade", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("status", sa.String(16), nullable=False, server_default="DISPONIVEL"),
-        sa.CheckConstraint("status IN ('DISPONIVEL', 'VINCULADO', 'UTILIZADO')", name="ck_premio_status"),
         *audit_columns(),
+        sa.CheckConstraint("quantidade > 0", name="ck_premio_quantidade"),
+        sa.CheckConstraint("status IN ('DISPONIVEL', 'VINCULADO', 'UTILIZADO')", name="ck_premio_status"),
     )
     op.create_index("ix_premio_id_vendedor", "premio", ["id_vendedor"])
     op.create_index("ix_premio_id_produto", "premio", ["id_produto"])
