@@ -2,12 +2,35 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import require_admin
+from app.core.dependencies import require_active_session, require_admin
 from app.schema.auth_schema import UsuarioLogado
-from app.schema.usuario_schema import UsuarioCreate, UsuarioResponse, UsuarioUpdateSchema
+from app.schema.usuario_schema import (
+    CompradorRegister, UsuarioCreate, UsuarioMeUpdate, UsuarioResponse,
+    UsuarioUpdateSchema,
+)
 from app.service.usuario_service import UsuarioService
 
 router = APIRouter(prefix="/usuario", tags=["Usuario"])
+
+
+@router.post("/register", response_model=UsuarioResponse, status_code=201)
+def register_comprador(dados: CompradorRegister, db: Session = Depends(get_db)):
+    """Autocadastro publico, sempre com perfil Comprador (003)."""
+    return UsuarioService.register_comprador(db, dados)
+
+
+@router.get("/me", response_model=UsuarioResponse)
+def get_me(db: Session = Depends(get_db), usuario: UsuarioLogado = Depends(require_active_session)):
+    return UsuarioService.get_by_id(db, usuario.id)
+
+
+@router.put("/me", response_model=UsuarioResponse)
+def update_me(
+    dados: UsuarioMeUpdate,
+    db: Session = Depends(get_db),
+    usuario: UsuarioLogado = Depends(require_active_session),
+):
+    return UsuarioService.update_me(db, usuario, dados)
 
 
 @router.get("/", response_model=list[UsuarioResponse])
