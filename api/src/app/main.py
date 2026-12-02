@@ -4,12 +4,14 @@ from fastapi import FastAPI
 from app.controller.auth_controller import router as auth_router
 from app.controller.perfil_controller import router as perfil_router
 from app.controller.usuario_controller import router as usuario_router
+from app.controller.produto_controller import router as produto_router
+from app.controller.premio_controller import router as premio_router
 from app.seed.initial_data import bootstrap_admin_on_startup
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Realizado apos o Alembic. Se SMTP falhar, startup falha e nenhum
+    # Realizado apos Alembic. Se o envio MailerSend falhar, nenhum
     # administrador incompleto e persistido; reiniciar apos corrigir config.
     bootstrap_admin_on_startup()
     yield
@@ -19,6 +21,8 @@ app = FastAPI(title="sysRifas API", version="0.1.0", lifespan=lifespan)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(perfil_router, prefix="/api/v1")
 app.include_router(usuario_router, prefix="/api/v1")
+app.include_router(produto_router, prefix="/api/v1")
+app.include_router(premio_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["Health"])
