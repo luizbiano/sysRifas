@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends
+from app.schema.pagination_schema import Page, page_response
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,6 +14,18 @@ router = APIRouter(prefix="/produto", tags=["Produto"])
 @router.get("/", response_model=list[ProdutoResponse])
 def get_all(db: Session = Depends(get_db), actor: UsuarioLogado = Depends(require_active_session)):
     return ProdutoService.get_all(db, actor)
+
+
+
+@router.get("/page", response_model=Page[ProdutoResponse])
+def get_page(
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    actor: UsuarioLogado = Depends(require_active_session),
+):
+    rows, total = ProdutoService.get_page(db, actor, offset, limit)
+    return page_response(rows, total, offset, limit)
 
 
 @router.get("/{id}", response_model=ProdutoResponse)
