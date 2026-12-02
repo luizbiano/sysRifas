@@ -1,0 +1,35 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.dependencies import require_active_session
+from app.schema.auth_schema import UsuarioLogado
+from app.schema.produto_schema import ProdutoCreate, ProdutoResponse, ProdutoUpdate
+from app.service.produto_service import ProdutoService
+
+router = APIRouter(prefix="/produto", tags=["Produto"])
+
+
+@router.get("/", response_model=list[ProdutoResponse])
+def get_all(db: Session = Depends(get_db), actor: UsuarioLogado = Depends(require_active_session)):
+    return ProdutoService.get_all(db, actor)
+
+
+@router.get("/{id}", response_model=ProdutoResponse)
+def get_by_id(id: str, db: Session = Depends(get_db), actor: UsuarioLogado = Depends(require_active_session)):
+    return ProdutoService.get_by_id(db, actor, id)
+
+
+@router.post("/", response_model=ProdutoResponse, status_code=201)
+def create(dados: ProdutoCreate, db: Session = Depends(get_db), actor: UsuarioLogado = Depends(require_active_session)):
+    return ProdutoService.create(db, actor, dados)
+
+
+@router.put("/{id}", response_model=ProdutoResponse)
+def update(id: str, dados: ProdutoUpdate, db: Session = Depends(get_db), actor: UsuarioLogado = Depends(require_active_session)):
+    return ProdutoService.update(db, actor, id, dados)
+
+
+@router.delete("/{id}", status_code=204)
+def delete(id: str, db: Session = Depends(get_db), actor: UsuarioLogado = Depends(require_active_session)):
+    ProdutoService.delete(db, actor, id)
