@@ -191,3 +191,25 @@ docker compose exec api python -m pytest -q
 ```
 
 Os testes do cliente MailerSend utilizam objetos simulados; nenhuma mensagem real e enviada durante o pytest.
+
+## Carga massiva Excel — Bloco 03
+
+Somente Administrador (perfil 001) pode usar os endpoints:
+
+- `GET /api/v1/carga/{entity}/template` — baixa template .xlsx com aba de instrucoes;
+- `POST /api/v1/carga/{entity}/import` — envia o .xlsx via multipart (campo `file`).
+
+Entidades suportadas: `perfil`, `usuario`, `produto`, `premio`.
+
+Regras: somente inclusao (nao atualiza registros), validacao de todas as linhas
+antes da persistencia, rollback integral em falhas, maximo 500 linhas e 2 MB.
+A importacao de Prêmios bloqueia produtos e deduz estoque pelo total solicitado
+na transacao. A importacao de Produtos cria total/disponivel iguais ao estoque_inicial.
+A criacao em massa de Usuarios valida perfil/e-mail, faz hash de senhas e obriga
+troca da senha inicial. Nunca distribuir planilhas que contem senhas reais.
+
+Em homologacao, usar o Excel de 120 Produtos gerado para testar 3 paginas no grid
+(50 + 50 + 20 registros novos), com `id_vendedor=003` caso ele seja Vendedor ativo.
+Nao e necessaria migration nova. Requer `openpyxl` e `python-multipart`
+instalados no ambiente via `docker compose up --build -d`.
+
