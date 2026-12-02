@@ -14,6 +14,10 @@ class ProdutoService:
         return ProdutoData.list_by_owner(db, owner_filter(actor))
 
     @staticmethod
+    def get_page(db, actor, offset, limit):
+        return ProdutoData.list_page_by_owner(db, owner_filter(actor), offset, limit)
+
+    @staticmethod
     def get_by_id(db, actor, id):
         produto = ProdutoData.get_by_id(db, id)
         if produto is None:
