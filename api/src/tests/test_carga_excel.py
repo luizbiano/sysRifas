@@ -68,7 +68,8 @@ def test_import_120_products_and_paginate(db):
     assert result["inseridos"] == 120
     assert db.query(ProdutoModel).count() == 120
     query = db.query(ProdutoModel).order_by(ProdutoModel.nome)
-    assert query.offset(0).limit(50).count() == 120
+    assert query.count() == 120
+    assert len(query.offset(0).limit(50).all()) == 50
     assert len(query.offset(50).limit(50).all()) == 50
     assert len(query.offset(100).limit(50).all()) == 20
 
