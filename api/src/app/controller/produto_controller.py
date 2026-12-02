@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.dependencies import require_active_session
 from app.schema.auth_schema import UsuarioLogado
-from app.schema.produto_schema import ProdutoCreate, ProdutoResponse, ProdutoUpdate
+from app.schema.produto_schema import ProdutoCreate, ProdutoEstoqueEntrada, ProdutoResponse, ProdutoUpdate
 from app.service.produto_service import ProdutoService
 
 router = APIRouter(prefix="/produto", tags=["Produto"])
@@ -28,6 +28,11 @@ def create(dados: ProdutoCreate, db: Session = Depends(get_db), actor: UsuarioLo
 @router.put("/{id}", response_model=ProdutoResponse)
 def update(id: str, dados: ProdutoUpdate, db: Session = Depends(get_db), actor: UsuarioLogado = Depends(require_active_session)):
     return ProdutoService.update(db, actor, id, dados)
+
+
+@router.post("/{id}/estoque/entrada", response_model=ProdutoResponse)
+def add_stock(id: str, dados: ProdutoEstoqueEntrada, db: Session = Depends(get_db), actor: UsuarioLogado = Depends(require_active_session)):
+    return ProdutoService.add_stock(db, actor, id, dados.quantidade)
 
 
 @router.delete("/{id}", status_code=204)
