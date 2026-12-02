@@ -25,8 +25,10 @@ class ProdutoService:
     def create(db, actor, dados):
         owner = resolve_owner(db, actor, dados.id_vendedor)
         produto = ProdutoModel(
-            **dados.model_dump(exclude={"id_vendedor"}),
+            **dados.model_dump(exclude={"id_vendedor", "estoque_inicial"}),
             id_vendedor=owner,
+            estoque_total=dados.estoque_inicial,
+            estoque_disponivel=dados.estoque_inicial,
             usr_inclusao=actor.id,
             usr_modificacao=actor.id,
         )
@@ -47,6 +49,24 @@ class ProdutoService:
             db.rollback()
             raise
         return produto
+
+    @staticmethod
+    def add_stock(db, actor, id, quantidade):
+        try:
+            produto = ProdutoData.get_locked(db, id)
+            if produto is None:
+                raise HTTPException(404, "Produto nao encontrado")
+            require_owner(actor, produto)
+            produto.estoque_total += quantidade
+            produto.estoque_disponivel += quantidade
+            produto.dt_modificacao = utc_now()
+            produto.usr_modificacao = actor.id
+            db.commit()
+            db.refresh(produto)
+            return produto
+        except Exception:
+            db.rollback()
+            raise
 
     @staticmethod
     def delete(db, actor, id):
