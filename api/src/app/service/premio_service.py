@@ -24,15 +24,17 @@ class PremioService:
     def create(db, actor, dados):
         owner = resolve_owner(db, actor, dados.id_vendedor)
         try:
-            # A linha fica bloqueada ate o commit/rollback; o saldo nao pode ficar negativo.
+            # Lock pessimista serializa consumo de estoque no mesmo produto.
             produto = ProdutoData.get_locked(db, dados.id_produto)
             if produto is None or produto.id_vendedor != owner:
                 raise HTTPException(404, "Produto nao encontrado para este vendedor")
-            if produto.estoque_disponivel < 1:
-                raise HTTPException(409, "Produto sem saldo disponivel para novo premio")
-            produto.estoque_disponivel -= 1
+            if produto.estoque_disponivel < dados.quantidade:
+                raise HTTPException(409, "Saldo insuficiente para cadastrar o premio")
+
+            produto.estoque_disponivel -= dados.quantidade
             produto.dt_modificacao = utc_now()
             produto.usr_modificacao = actor.id
+
             premio = PremioModel(
                 **dados.model_dump(exclude={"id_vendedor"}),
                 id_vendedor=owner,
@@ -69,7 +71,7 @@ class PremioService:
     @staticmethod
     def delete(db, actor, id):
         try:
-            # Lock do produto primeiro, como em create, para evitar deadlocks.
+            # Produto primeiro, premio depois: mesma ordem da criacao de premios.
             premio_snapshot = PremioService.get_by_id(db, actor, id)
             produto = ProdutoData.get_locked(db, premio_snapshot.id_produto)
             premio = db.query(PremioModel).filter(
@@ -82,7 +84,8 @@ class PremioService:
                 raise HTTPException(409, "Premio ja vinculado/utilizado e nao pode ser excluido")
             if produto is None:
                 raise HTTPException(409, "Produto nao encontrado para devolver saldo")
-            produto.estoque_disponivel += 1
+
+            produto.estoque_disponivel += premio.quantidade
             produto.dt_modificacao = utc_now()
             produto.usr_modificacao = actor.id
             premio.fl_delete = "T"
