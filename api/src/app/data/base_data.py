@@ -16,6 +16,14 @@ class BaseData:
         return db.query(cls.model).filter(cls.model.fl_delete == DeleteConstants.ATIVO).all()
 
     @classmethod
+    def get_page(cls, db, offset, limit):
+        """Lista uma pagina e devolve o total de registros ativos."""
+        query = db.query(cls.model).filter(cls.model.fl_delete == DeleteConstants.ATIVO)
+        total = query.count()
+        rows = query.order_by(cls.model.id.asc()).offset(offset).limit(limit).all()
+        return rows, total
+
+    @classmethod
     def get_by_id(cls, db, id):
         return db.query(cls.model).filter(
             cls.model.id == id, cls.model.fl_delete == DeleteConstants.ATIVO
