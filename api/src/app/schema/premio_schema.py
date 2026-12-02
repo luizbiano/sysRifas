@@ -11,6 +11,7 @@ class PremioCreate(BaseModel):
     titulo: str = Field(min_length=2, max_length=120)
     descricao: str | None = None
     valor_estimado: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    quantidade: int = Field(default=1, gt=0)
 
 
 class PremioUpdate(BaseModel):
@@ -28,6 +29,7 @@ class PremioResponse(BaseModel):
     titulo: str
     descricao: str | None
     valor_estimado: Decimal | None
+    quantidade: int
     status: str
     dt_inclusao: datetime
     usr_inclusao: str
