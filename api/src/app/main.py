@@ -6,6 +6,7 @@ from app.controller.perfil_controller import router as perfil_router
 from app.controller.usuario_controller import router as usuario_router
 from app.controller.produto_controller import router as produto_router
 from app.controller.premio_controller import router as premio_router
+from app.controller.carga_controller import router as carga_router
 from app.seed.initial_data import bootstrap_admin_on_startup
 
 
@@ -23,6 +24,7 @@ app.include_router(perfil_router, prefix="/api/v1")
 app.include_router(usuario_router, prefix="/api/v1")
 app.include_router(produto_router, prefix="/api/v1")
 app.include_router(premio_router, prefix="/api/v1")
+app.include_router(carga_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["Health"])
