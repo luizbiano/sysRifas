@@ -23,17 +23,30 @@ class PremioService:
     @staticmethod
     def create(db, actor, dados):
         owner = resolve_owner(db, actor, dados.id_vendedor)
-        produto = ProdutoData.get_by_id(db, dados.id_produto)
-        if produto is None or produto.id_vendedor != owner:
-            raise HTTPException(404, "Produto nao encontrado para este vendedor")
-        premio = PremioModel(
-            **dados.model_dump(exclude={"id_vendedor"}),
-            id_vendedor=owner,
-            status="DISPONIVEL",
-            usr_inclusao=actor.id,
-            usr_modificacao=actor.id,
-        )
-        return PremioData.create(db, premio)
+        try:
+            # A linha fica bloqueada ate o commit/rollback; o saldo nao pode ficar negativo.
+            produto = ProdutoData.get_locked(db, dados.id_produto)
+            if produto is None or produto.id_vendedor != owner:
+                raise HTTPException(404, "Produto nao encontrado para este vendedor")
+            if produto.estoque_disponivel < 1:
+                raise HTTPException(409, "Produto sem saldo disponivel para novo premio")
+            produto.estoque_disponivel -= 1
+            produto.dt_modificacao = utc_now()
+            produto.usr_modificacao = actor.id
+            premio = PremioModel(
+                **dados.model_dump(exclude={"id_vendedor"}),
+                id_vendedor=owner,
+                status="DISPONIVEL",
+                usr_inclusao=actor.id,
+                usr_modificacao=actor.id,
+            )
+            db.add(premio)
+            db.commit()
+            db.refresh(premio)
+            return premio
+        except Exception:
+            db.rollback()
+            raise
 
     @staticmethod
     def update(db, actor, id, dados):
@@ -55,7 +68,29 @@ class PremioService:
 
     @staticmethod
     def delete(db, actor, id):
-        premio = PremioService.get_by_id(db, actor, id)
-        if premio.status != "DISPONIVEL":
-            raise HTTPException(409, "Premio ja vinculado/utilizado e nao pode ser excluido")
-        PremioData.soft_delete(db, premio, actor.id)
+        try:
+            # Lock do produto primeiro, como em create, para evitar deadlocks.
+            premio_snapshot = PremioService.get_by_id(db, actor, id)
+            produto = ProdutoData.get_locked(db, premio_snapshot.id_produto)
+            premio = db.query(PremioModel).filter(
+                PremioModel.id == id, PremioModel.fl_delete == "F",
+            ).with_for_update().first()
+            if premio is None:
+                raise HTTPException(404, "Premio nao encontrado")
+            require_owner(actor, premio)
+            if premio.status != "DISPONIVEL":
+                raise HTTPException(409, "Premio ja vinculado/utilizado e nao pode ser excluido")
+            if produto is None:
+                raise HTTPException(409, "Produto nao encontrado para devolver saldo")
+            produto.estoque_disponivel += 1
+            produto.dt_modificacao = utc_now()
+            produto.usr_modificacao = actor.id
+            premio.fl_delete = "T"
+            premio.dt_delete = utc_now()
+            premio.usr_delete = actor.id
+            premio.dt_modificacao = utc_now()
+            premio.usr_modificacao = actor.id
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
