@@ -22,6 +22,10 @@ class UsuarioService:
         return UsuarioData.get_all(db)
 
     @staticmethod
+    def get_page(db, offset, limit):
+        return UsuarioData.get_page(db, offset, limit)
+
+    @staticmethod
     def get_by_id(db, id):
         usuario = UsuarioData.get_by_id(db, id)
         if not usuario:
