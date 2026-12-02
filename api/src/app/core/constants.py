@@ -15,8 +15,9 @@ class MessageConstants:
     NENHUMA_ALTERACAO = "Nenhuma alteração realizada"
 
     NAO_EXCLUIR = "Registro padrão do sistema não pode ser excluído"
- 
+
     NAO_ALTERAR = "Registro padrão do sistema não pode ser alterado"
+
 
 class SeedConstants:
 
@@ -27,26 +28,16 @@ class SeedConstants:
     class ADMIN:
 
         PERFIL_ID = "001"
-
         PERFIL_DESCRICAO = "Admin"
-
         USUARIO_ID = "001"
+        # Credenciais, telefone e dados pessoais nao sao constantes.
+        # O administrador e criado em app.seed.initial_data via SYS_USER_ADMIN.
 
-        NOME = "Admin"
-
-        EMAIL = "admin@teste.com"
-
-        TELEFONE = "99999999999"
-
-        SENHA = "Teste@123"
-
-        ALTERAR_SENHA = "F"
-
-        DATA_NASCIMENTO = "1986-10-04"
 
 class EntityConstants:
     PERFIL = "Perfil"
     USUARIO = "Usuário"
+
 
 class FieldConstants:
     DESCRICAO = "Descrição"
