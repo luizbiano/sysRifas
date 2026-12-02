@@ -97,10 +97,10 @@ automacao de cadastros e verificacao de e-mail.
 ## Bloco 02 - Produtos e Premios (catalogo com saldo)
 
 - Produto e um cadastro do vendedor com `estoque_total` e `estoque_disponivel` (inteiros, nao negativos).
-- Cada Premio aponta para exatamente um Produto (`id_produto`) e consome **uma unidade** do seu saldo no cadastro.
+- Cada Premio aponta diretamente para um Produto (`id_produto`) e consome **quantidade** unidades (padrao 1) do saldo disponivel no cadastro, em uma unica transacao.
 - O mesmo Produto pode originar varios Premios, mas cada Premio e individual e so podera integrar **uma unica rifa** (restricao de unicidade sera aplicada ao modelo Rifa, no proximo bloco).
-- Criar Premio quando `estoque_disponivel=0` devolve HTTP 409.
-- Excluir logicamente um Premio ainda `DISPONIVEL` devolve uma unidade ao Produto na mesma transacao.
+- Criar Premio sem saldo suficiente para `quantidade` devolve HTTP 409; saldo nunca fica negativo.
+- Excluir logicamente um Premio ainda `DISPONIVEL` devolve exatamente `quantidade` unidades ao Produto na mesma transacao. Premiacao vinculada ou utilizada nao permite devolucao pelo CRUD.
 - Premio `VINCULADO` ou `UTILIZADO` nao pode ser editado nem excluido; nunca libera saldo automaticamente.
 - Criacao de Premio e entrada em estoque fazem lock transacional da linha do Produto (`SELECT FOR UPDATE`) para impedir consumo concorrente do ultimo item.
 - Auditoria e exclusao logica seguem o `AuditModel`. Somente Admin e Vendedor autenticados podem acessar esses CRUDs; Vendedor so gerencia seus proprios registros.
@@ -117,9 +117,9 @@ automacao de cadastros e verificacao de e-mail.
 | DELETE | `/api/v1/produto/{id}` | Exclui logicamente se nao houver premios ativos |
 | GET | `/api/v1/premio/` | Lista premios do vendedor ou todos para Admin |
 | GET | `/api/v1/premio/{id}` | Busca premio |
-| POST | `/api/v1/premio/` | Cria premio associado a produto e consome 1 unidade |
+| POST | `/api/v1/premio/` | Cria premio associado a produto e consome `quantidade` unidades (padrao 1) |
 | PUT | `/api/v1/premio/{id}` | Edita premio ainda disponivel |
-| DELETE | `/api/v1/premio/{id}` | Exclui premio disponivel e devolve 1 unidade |
+| DELETE | `/api/v1/premio/{id}` | Exclui premio disponivel e devolve `quantidade` unidades |
 
 Admin informa `id_vendedor` no cadastro. Vendedor nao pode cadastrar para outro vendedor.
 Comprador nao possui acesso ao catalogo interno nesta etapa.
