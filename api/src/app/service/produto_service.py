@@ -18,6 +18,16 @@ class ProdutoService:
         return ProdutoData.list_page_by_owner(db, owner_filter(actor), offset, limit)
 
     @staticmethod
+    def lookup_available(db, actor, search, offset, limit, requested_owner=None):
+        owner = owner_filter(actor)
+        # Admin pode consultar por vendedor; vendedores consultam apenas dados proprios.
+        if owner is None:
+            owner = requested_owner
+            if owner:
+                resolve_owner(db, actor, owner)
+        return ProdutoData.lookup_available(db, owner, search, offset, limit)
+
+    @staticmethod
     def get_by_id(db, actor, id):
         produto = ProdutoData.get_by_id(db, id)
         if produto is None:
