@@ -143,6 +143,32 @@ Nao execute `docker compose down -v`.
 de cancelamento da rifa, controle de exclusividade de Premio pela FK unica da Rifa,
 cadastro de imagens em storage externo e consulta publica de produtos/premios publicados.
 
+## Integracao com sysRifas_Front (Bloco 03)
+
+Repositorio independente: https://github.com/luizbiano/sysRifas_Front
+
+O frontend usa as APIs JSON existentes e, para listagens administrativas,
+os endpoints paginados abaixo (sem alterar o contrato anterior `GET /`):
+
+| Metodo | Endpoint paginado | Acesso |
+|---|---|---|
+| GET | `/api/v1/perfil/page?offset=0&limit=50` | Admin |
+| GET | `/api/v1/usuario/page?offset=0&limit=50` | Admin |
+| GET | `/api/v1/produto/page?offset=0&limit=50` | Admin ou Vendedor (dados proprios) |
+| GET | `/api/v1/premio/page?offset=0&limit=50` | Admin ou Vendedor (dados proprios) |
+
+Formato: `{"data": [...], "total": 125, "offset": 0, "limit": 50}`.
+`offset` inicia em 0 e `limit` inicia em 50 (maximo 100).
+A filtragem por proprietario e feita pelo backend antes do count e da pagina.
+
+O frontend usa proxy Vite `/api` -> `localhost:8000`, evitando CORS
+no desenvolvimento. O JWT nao e persistido no localStorage; o login
+deve ser repetido ao atualizar a pagina.
+
+**Pendencia de homologacao do Bloco 02:** teste manual de isolamento entre
+dois vendedores distintos. Os testes automatizados cobrem o isolamento,
+mas a validacao funcional pelo frontend foi deixada para depois.
+
 ## Integracao de e-mail
 
 - SDK oficial: `mailersend==2.4.0`; API version fixada em `v1` para previsibilidade.
