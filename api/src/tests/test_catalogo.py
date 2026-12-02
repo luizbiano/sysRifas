@@ -94,7 +94,7 @@ def test_product_created_with_initial_available_stock(monkeypatch):
 
 def test_prize_delete_releases_one_available_unit(monkeypatch):
     prize = SimpleNamespace(id="pr", id_vendedor="010", id_produto="pid", status="DISPONIVEL",
-                            fl_delete="F", dt_delete=None, usr_delete=None,
+                            quantidade=1, fl_delete="F", dt_delete=None, usr_delete=None,
                             dt_modificacao=None, usr_modificacao=None)
     product = SimpleNamespace(id="pid", estoque_disponivel=0, estoque_total=1,
                               dt_modificacao=None, usr_modificacao=None)
