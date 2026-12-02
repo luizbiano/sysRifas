@@ -69,3 +69,24 @@ def test_main_rejects_wrong_email_without_password_input(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _: "outro@example.org")
     monkeypatch.setattr(recovery.getpass, "getpass", lambda _: pytest.fail("Nao deve pedir senha"))
     assert recovery.main() == 2
+
+
+
+def test_main_error_output_does_not_leak_exception_or_password(monkeypatch, capsys):
+    monkeypatch.setattr(recovery.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(recovery, "SYS_USER_ADMIN", "admin@example.org")
+    monkeypatch.setattr("builtins.input", lambda _: "admin@example.org")
+    monkeypatch.setattr(recovery.getpass, "getpass", lambda _: "UmaSenhaProvisoria#2026")
+    fake_db = Mock()
+    monkeypatch.setattr(recovery, "SessionLocal", lambda: fake_db)
+
+    def fail(*args):
+        raise RuntimeError("segredo-que-nao-pode-aparecer")
+
+    monkeypatch.setattr(recovery, "rotate_admin_password", fail)
+    assert recovery.main() == 1
+    output = capsys.readouterr()
+    assert "RuntimeError" in output.err
+    assert "segredo-que-nao-pode-aparecer" not in output.err
+    assert "UmaSenhaProvisoria#2026" not in output.err
+    fake_db.close.assert_called_once()
