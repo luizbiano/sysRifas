@@ -90,3 +90,13 @@ def test_main_error_output_does_not_leak_exception_or_password(monkeypatch, caps
     assert "segredo-que-nao-pode-aparecer" not in output.err
     assert "UmaSenhaProvisoria#2026" not in output.err
     fake_db.close.assert_called_once()
+
+
+def test_admin_recovery_resolves_profile_foreign_key():
+    """Regressao: a rotina isolada precisa registrar perfil antes do flush."""
+    from app.core.database import Base
+    from app.model.usuario_model import UsuarioModel
+
+    assert "perfil" in Base.metadata.tables
+    fk = next(iter(UsuarioModel.__table__.c.id_perfil.foreign_keys))
+    assert fk.column is Base.metadata.tables["perfil"].c.id
