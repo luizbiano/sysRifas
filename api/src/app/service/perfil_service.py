@@ -9,6 +9,10 @@ class PerfilService:
         return PerfilData.get_all(db)
 
     @staticmethod
+    def get_page(db, offset, limit):
+        return PerfilData.get_page(db, offset, limit)
+
+    @staticmethod
     def get_by_id(db, id):
         perfil = PerfilData.get_by_id(db, id)
         if not perfil:
