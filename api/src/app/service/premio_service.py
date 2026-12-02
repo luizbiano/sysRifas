@@ -13,6 +13,10 @@ class PremioService:
         return PremioData.list_by_owner(db, owner_filter(actor))
 
     @staticmethod
+    def get_page(db, actor, offset, limit):
+        return PremioData.list_page_by_owner(db, owner_filter(actor), offset, limit)
+
+    @staticmethod
     def get_by_id(db, actor, id):
         premio = PremioData.get_by_id(db, id)
         if premio is None:
