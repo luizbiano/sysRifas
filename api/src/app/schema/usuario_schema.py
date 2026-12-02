@@ -1,4 +1,5 @@
 from datetime import date, datetime
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
@@ -7,9 +8,27 @@ class UsuarioCreate(BaseModel):
     dt_nascimento: date
     email: EmailStr
     telefone: str = Field(min_length=8, max_length=20)
-    senha: str = Field(min_length=8, max_length=128)
+    senha: str = Field(min_length=12, max_length=128)
     alterar_senha: str = "F"
     id_perfil: str
+
+
+class CompradorRegister(BaseModel):
+    """Autocadastro: perfil e auditoria sao impostos pelo servidor."""
+    model_config = ConfigDict(extra="forbid")
+    nome: str = Field(min_length=2, max_length=100)
+    dt_nascimento: date
+    email: EmailStr
+    telefone: str = Field(min_length=8, max_length=20)
+    senha: str = Field(min_length=12, max_length=128)
+
+
+class UsuarioMeUpdate(BaseModel):
+    """Dados editaveis pelo proprio titular; sem permissao ou senha."""
+    model_config = ConfigDict(extra="forbid")
+    nome: str | None = Field(default=None, min_length=2, max_length=100)
+    dt_nascimento: date | None = None
+    telefone: str | None = Field(default=None, min_length=8, max_length=20)
 
 
 class UsuarioResponse(BaseModel):
@@ -28,10 +47,10 @@ class UsuarioResponse(BaseModel):
 
 
 class UsuarioUpdateSchema(BaseModel):
-    nome: str | None = None
+    nome: str | None = Field(default=None, min_length=2, max_length=100)
     dt_nascimento: date | None = None
     email: EmailStr | None = None
-    telefone: str | None = None
-    senha: str | None = Field(default=None, min_length=8, max_length=128)
+    telefone: str | None = Field(default=None, min_length=8, max_length=20)
+    senha: str | None = Field(default=None, min_length=12, max_length=128)
     alterar_senha: str | None = None
     id_perfil: str | None = None
