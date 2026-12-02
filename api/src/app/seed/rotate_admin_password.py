@@ -65,8 +65,14 @@ def main() -> int:
     db = SessionLocal()
     try:
         rotate_admin_password(db, typed_email, new_password)
-    except Exception:
-        print("Falha ao redefinir a senha. Confirme usuario 001 e configuracao do banco.", file=sys.stderr)
+    except Exception as exc:
+        # Exibe apenas a classe do erro; nunca a mensagem da excecao, SQL,
+        # parametros, senha ou string de conexao. Diagnostico para ambiente dev.
+        print(
+            f"Falha ao redefinir a senha. Categoria: {type(exc).__name__}. "
+            "Nenhuma credencial foi exibida; transacao revertida.",
+            file=sys.stderr,
+        )
         return 1
     finally:
         db.close()
