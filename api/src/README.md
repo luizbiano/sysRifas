@@ -94,6 +94,55 @@ contra PostgreSQL para todos os fluxos. Nao disponibilizar a API
 publicamente antes de implementar rate limiting, protecao contra
 automacao de cadastros e verificacao de e-mail.
 
+## Bloco 02 - Produtos e Premios (catalogo com saldo)
+
+- Produto e um cadastro do vendedor com `estoque_total` e `estoque_disponivel` (inteiros, nao negativos).
+- Cada Premio aponta para exatamente um Produto (`id_produto`) e consome **uma unidade** do seu saldo no cadastro.
+- O mesmo Produto pode originar varios Premios, mas cada Premio e individual e so podera integrar **uma unica rifa** (restricao de unicidade sera aplicada ao modelo Rifa, no proximo bloco).
+- Criar Premio quando `estoque_disponivel=0` devolve HTTP 409.
+- Excluir logicamente um Premio ainda `DISPONIVEL` devolve uma unidade ao Produto na mesma transacao.
+- Premio `VINCULADO` ou `UTILIZADO` nao pode ser editado nem excluido; nunca libera saldo automaticamente.
+- Criacao de Premio e entrada em estoque fazem lock transacional da linha do Produto (`SELECT FOR UPDATE`) para impedir consumo concorrente do ultimo item.
+- Auditoria e exclusao logica seguem o `AuditModel`. Somente Admin e Vendedor autenticados podem acessar esses CRUDs; Vendedor so gerencia seus proprios registros.
+
+### Endpoints
+
+| Metodo | Rota | Objetivo |
+|---|---|---|
+| GET | `/api/v1/produto/` | Lista produtos do vendedor ou todos para Admin |
+| GET | `/api/v1/produto/{id}` | Busca produto por ID |
+| POST | `/api/v1/produto/` | Cria produto com `estoque_inicial` (default 0) |
+| PUT | `/api/v1/produto/{id}` | Atualiza atributos, nao altera estoque |
+| POST | `/api/v1/produto/{id}/estoque/entrada` | Adiciona unidades (`{"quantidade": 2}`) |
+| DELETE | `/api/v1/produto/{id}` | Exclui logicamente se nao houver premios ativos |
+| GET | `/api/v1/premio/` | Lista premios do vendedor ou todos para Admin |
+| GET | `/api/v1/premio/{id}` | Busca premio |
+| POST | `/api/v1/premio/` | Cria premio associado a produto e consome 1 unidade |
+| PUT | `/api/v1/premio/{id}` | Edita premio ainda disponivel |
+| DELETE | `/api/v1/premio/{id}` | Exclui premio disponivel e devolve 1 unidade |
+
+Admin informa `id_vendedor` no cadastro. Vendedor nao pode cadastrar para outro vendedor.
+Comprador nao possui acesso ao catalogo interno nesta etapa.
+
+### Migracao e testes
+
+Execute na pasta `api/src`:
+
+```powershell
+git pull origin feature/produtos-premios
+docker compose up --build -d
+docker compose run --rm api alembic upgrade head
+docker compose up -d --force-recreate api
+docker compose exec api python -m pytest -q
+```
+
+A migracao `0004_produtos_premios` cria as tabelas e as constraints de saldo.
+Nao execute `docker compose down -v`.
+
+**Pendencias futuras:** movimento contabilizado em ledger, estorno por regras especificas
+de cancelamento da rifa, controle de exclusividade de Premio pela FK unica da Rifa,
+cadastro de imagens em storage externo e consulta publica de produtos/premios publicados.
+
 ## Integracao de e-mail
 
 - SDK oficial: `mailersend==2.4.0`; API version fixada em `v1` para previsibilidade.
