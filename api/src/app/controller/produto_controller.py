@@ -28,6 +28,21 @@ def get_page(
     return page_response(rows, total, offset, limit)
 
 
+@router.get("/lookup", response_model=Page[ProdutoResponse])
+def lookup_available(
+    search: str = Query(default="", max_length=120),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=50),
+    id_vendedor: str | None = Query(default=None, min_length=3, max_length=3),
+    db: Session = Depends(get_db),
+    actor: UsuarioLogado = Depends(require_active_session),
+):
+    rows, total = ProdutoService.lookup_available(
+        db, actor, search, offset, limit, id_vendedor
+    )
+    return page_response(rows, total, offset, limit)
+
+
 @router.get("/{id}", response_model=ProdutoResponse)
 def get_by_id(id: str, db: Session = Depends(get_db), actor: UsuarioLogado = Depends(require_active_session)):
     return ProdutoService.get_by_id(db, actor, id)
