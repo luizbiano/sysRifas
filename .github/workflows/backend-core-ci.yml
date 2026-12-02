@@ -1,12 +1,15 @@
-name: Backend Core CI
+name: Backend API CI
 
 on:
   push:
     branches:
       - feature/backend-core
+      - feature/produtos-premios
+      - develop
   pull_request:
     branches:
       - main
+      - develop
 
 jobs:
   backend-tests:
