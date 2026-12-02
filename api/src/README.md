@@ -5,32 +5,45 @@ API FastAPI + PostgreSQL + SQLAlchemy. Arquitetura Controller → Service → Da
 ## Primeiro uso
 
 1. Copie `.env.example` para `.env`. Configure `POSTGRES_PASSWORD`, `DATABASE_URL` (senha com caracteres especiais codificados para URL), `JWT_SECRET_KEY` e `SYS_USER_ADMIN`.
-2. Configure uma conta de envio: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`; habilite apenas `SMTP_STARTTLS=true` (porta 587) **ou** `SMTP_SSL=true` (porta 465).
+2. Crie uma conta MailerSend, valide o dominio remetente e configure `MAILERSEND_API_KEY`, `MAILERSEND_FROM_EMAIL` e opcionalmente `MAILERSEND_FROM_NAME`. Use API Key com permissoes minimas. **Nao use SMTP, Gmail ou webhook para enviar.**
 3. Na pasta `api/src`, execute `docker compose up --build -d`.
-4. Atualize o banco: **`docker compose run --rm api alembic upgrade head`** (funciona mesmo que o container API nao tenha iniciado).
-5. Execute `docker compose up -d --force-recreate api`. Na primeira inicializacao depois das migracoes, o FastAPI verifica o administrador, gera senha aleatoria, salva apenas hash Argon2 e envia e-mail a `SYS_USER_ADMIN`.
+4. Atualize o banco: **`docker compose run --rm api alembic upgrade head`**. Funciona mesmo quando o container API nao inicia.
+5. Execute `docker compose up -d --force-recreate api`. No primeiro startup apos as migracoes, o FastAPI cria o administrador se nao existir, gera senha temporaria aleatoria, salva somente hash Argon2 e solicita envio pelo MailerSend.
 6. Consulte `docker compose logs --tail=50 api` e `http://localhost:8000/docs`.
 
-**Para quem ja aplicou `0001_initial`:** basta executar `docker compose run --rm api alembic upgrade head` para aplicar `0002_admin_bootstrap`; **nao** execute `docker compose down -v`.
+**Para quem ja aplicou `0001_initial`:** execute `docker compose run --rm api alembic upgrade head` para aplicar `0002_admin_bootstrap`; **nao** execute `docker compose down -v`.
 
-Nao execute `python -m app.seed.initial_data` manualmente: o bootstrap agora e automatico. Se SMTP falhar, a transacao e desfeita e a API nao inicia; ajuste a configuracao e reinicie. Nunca compartilhe `.env`, tokens ou senha recebida.
+Nao execute `python -m app.seed.initial_data` manualmente: o bootstrap agora e automatico. Se a API MailerSend rejeitar o envio, a transacao e revertida e a API nao inicia. Corrija a configuracao e recrie o container. Nunca compartilhe `.env`, tokens ou senhas recebidas.
 
 ## Primeiro acesso do administrador
 
-1. Consulte o e-mail indicado em `SYS_USER_ADMIN`.
-2. Em `http://localhost:8000/docs`, chame `POST /api/v1/auth/login` com o e-mail e senha temporaria.
+1. Consulte o e-mail indicado em `SYS_USER_ADMIN`, inclusive caixa de spam.
+2. No Swagger (`http://localhost:8000/docs`), chame `POST /api/v1/auth/login` com e-mail e senha temporaria.
 3. A resposta inclui `must_change_password: true`. Clique em **Authorize** e informe o access token.
 4. Chame `POST /api/v1/auth/change-password` com `senha_atual` e `nova_senha` (minimo 12 caracteres).
 5. Enquanto nao trocar a senha, APIs administrativas retornam HTTP 403.
 
 O bootstrap e idempotente. Se o administrador ja existe com mesmo e-mail, nenhuma senha e alterada nem e-mail e reenviado.
 
+## Integracao de e-mail
+
+- SDK oficial: `mailersend==2.4.0`; API version fixada em `v1` para previsibilidade.
+- `app.core.email_sender.send_email` centraliza envios; `send_initial_password` preserva a interface do bootstrap atual.
+- A API confirma **aceite** para envio, nao entrega final. Webhooks para eventos de entrega ficam para etapa posterior.
+- A API MailerSend e o commit do PostgreSQL **nao** sao uma transacao atomica. Se e-mail for aceito e commit falhar, pode haver uma mensagem com credencial nao persistida; substituir por convite/link de ativacao em producao.
+- Em producao, preferir link de ativacao de uso unico com expiracao, em vez de envio de senha temporaria.
+- Nao publique o token, nem armazene tokens ou conteudo sensivel nos logs.
+
 ## Notas de seguranca
-- SMTP envia senha temporaria por e-mail. Para producao, preferir link de ativacao unico com expiracao.
-- SMTP e commit do banco nao sao transacao atomica; se e-mail for entregue e commit falhar, podera ser necessario reiniciar.
+
 - Nunca rode baseline inicial em banco legado sem validar esquema.
 - A porta PostgreSQL nao e exposta no Windows; comunicacao interna da API: `db:5432`.
 - Pendente: testes completos de integracao, recuperacao de conta, autorizacao dos demais perfis.
 
 ## Testes
-`docker compose exec api pytest -q`
+
+```bash
+docker compose exec api python -m pytest -q
+```
+
+Os testes do cliente MailerSend utilizam objetos simulados; nenhuma mensagem real e enviada durante o pytest.
