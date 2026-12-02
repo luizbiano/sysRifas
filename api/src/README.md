@@ -48,6 +48,52 @@ Esta operacao e exclusiva do operador com acesso ao container, e nao faz
 parte da API publica. Em producao, a recuperacao deve usar token de ativacao
 com expiracao e verificacao de posse da conta.
 
+## Usuarios: Admin, Vendedor e Comprador
+
+A migracao `0003_default_user_roles` cadastra perfis reservados:
+`001=Admin` (ja criado pelo bootstrap), `002=Vendedor` e `003=Comprador`.
+A migracao nao altera senhas nem recria usuarios. Antes de executa-la em
+bancos com perfis customizados, confira se IDs 002/003 estao livres.
+
+### Endpoints
+
+| Metodo | Rota | Autorizacao |
+|---|---|---|
+| POST | `/api/v1/usuario/register` | Publico; perfil Comprador fixo |
+| GET | `/api/v1/usuario/me` | Autenticado, senha inicial ja alterada |
+| PUT | `/api/v1/usuario/me` | Autenticado; apenas nome, nascimento, telefone |
+| GET | `/api/v1/usuario/` | Admin |
+| POST | `/api/v1/usuario/` | Admin, incluindo cadastro de Vendedor com `id_perfil=002` |
+| GET/PUT/DELETE | `/api/v1/usuario/{id}` | Admin |
+
+O autocadastro rejeita campos administrativos, `id_perfil`, `alterar_senha`
+e metadados de auditoria. Senha de cadastro exige minimo 12 caracteres.
+A alteracao de senha deve ocorrer no endpoint de autenticacao; o CRUD
+administrativo nao permite sobrescrever `senha` ou `alterar_senha`.
+Usuários excluidos logicamente nao autenticam.
+
+### Aplicar e testar
+
+```powershell
+git pull origin feature/backend-core
+docker compose up --build -d
+docker compose run --rm api alembic upgrade head
+docker compose up -d --force-recreate api
+docker compose exec api python -m pytest -q
+```
+
+Para registrar comprador no Swagger use `POST /api/v1/usuario/register`;
+a resposta deve ter `id_perfil=003`. Login de comprador funciona no
+`POST /api/v1/auth/login`, e suas informacoes ficam disponiveis no
+`GET /api/v1/usuario/me`. A tentativa de acessar `GET /api/v1/usuario/`
+com token de comprador deve retornar HTTP 403.
+
+**Limitacoes conhecidas:** os IDs VARCHAR(3) permitem ate 999 usuarios,
+ainda nao ha verificacao de e-mail no autocadastro nem testes completos
+contra PostgreSQL para todos os fluxos. Nao disponibilizar a API
+publicamente antes de implementar rate limiting, protecao contra
+automacao de cadastros e verificacao de e-mail.
+
 ## Integracao de e-mail
 
 - SDK oficial: `mailersend==2.4.0`; API version fixada em `v1` para previsibilidade.
