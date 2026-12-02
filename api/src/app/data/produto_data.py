@@ -1,3 +1,5 @@
+from sqlalchemy import func
+
 from app.data.base_data import BaseData
 from app.model.produto_model import ProdutoModel
 
@@ -19,6 +21,26 @@ class ProdutoData(BaseData):
             query = query.filter(cls.model.id_vendedor == owner_id)
         total = query.count()
         rows = query.order_by(cls.model.dt_inclusao.desc(), cls.model.id.asc()).offset(offset).limit(limit).all()
+        return rows, total
+
+    @classmethod
+    def lookup_available(cls, db, owner_id, search, offset, limit):
+        """Busca global paginada no banco, somente produtos ativos com saldo."""
+        query = db.query(cls.model).filter(
+            cls.model.fl_delete == "F",
+            cls.model.estoque_disponivel > 0,
+        )
+        if owner_id is not None:
+            query = query.filter(cls.model.id_vendedor == owner_id)
+        if search:
+            term = search.strip().lower().replace("%", r"\%").replace("_", r"\_")
+            query = query.filter(func.lower(cls.model.nome).like(
+                f"%{term}%", escape="\\"
+            ))
+        total = query.count()
+        rows = query.order_by(
+            cls.model.nome.asc(), cls.model.id.asc()
+        ).offset(offset).limit(limit).all()
         return rows, total
 
     @classmethod
