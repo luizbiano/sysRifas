@@ -5,7 +5,6 @@ integral. Operacao intencionalmente INSERT-only, limitada a 500 linhas.
 """
 from collections import defaultdict
 from datetime import datetime
-from decimal import Decimal
 from io import BytesIO
 
 from fastapi import HTTPException
@@ -104,6 +103,9 @@ def parse_upload(entity, file_bytes):
         raise HTTPException(422, "Arquivo Excel invalido ou corrompido") from exc
     try:
         sheet = book.worksheets[0]
+        # Evita percorrer planilhas artificiais com milhoes de linhas vazias.
+        if sheet.max_row and sheet.max_row > MAX_ROWS + 1:
+            raise HTTPException(422, f"Planilha excede {MAX_ROWS} linhas (incluindo linhas vazias formatadas)")
         iterator = sheet.iter_rows(values_only=True)
         header = next(iterator, None)
         actual = [str(x).strip() if x is not None else "" for x in (header or ())]
@@ -126,7 +128,14 @@ def parse_upload(entity, file_bytes):
                 # sao rejeitados pelo Pydantic.
                 row = schema.model_validate({k: v for k, v in normalized.items() if v is not None})
                 rows.append((line, row))
-            except (ValueError, ValidationError) as exc:
+            except ValidationError as exc:
+                # Nunca ecoar input_value: senhas de Usuario podem estar na planilha.
+                details = "; ".join(
+                    f"{'.'.join(map(str, item.get('loc', [])))}: {item['msg']}"
+                    for item in exc.errors()
+                )
+                errors.append({"linha": line, "erro": details[:250]})
+            except ValueError as exc:
                 errors.append({"linha": line, "erro": str(exc)[:250]})
         if errors:
             raise HTTPException(422, {"message": "Falha na validacao da planilha; nada foi gravado", "errors": errors[:30]})
