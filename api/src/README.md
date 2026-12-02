@@ -25,6 +25,29 @@ Nao execute `python -m app.seed.initial_data` manualmente: o bootstrap agora e a
 
 O bootstrap e idempotente. Se o administrador ja existe com mesmo e-mail, nenhuma senha e alterada nem e-mail e reenviado.
 
+## Recuperacao LOCAL do administrador (desenvolvimento)
+
+Se o MailerSend indicar `Delivered` mas a senha temporaria nao chegar a caixa de entrada, **nao apague o usuario 001 e nao remova o volume do banco**. Com acesso local ao Docker, execute:
+
+```powershell
+docker compose exec -it api python -m app.seed.rotate_admin_password
+```
+
+O comando requer terminal interativo e `SYS_USER_ADMIN` configurado no `.env`.
+Confirme digitando o e-mail administrativo cadastrado e escolha uma senha provisoria
+de 12 a 128 caracteres duas vezes, sem eco no terminal. A rotina nao aceita
+senhas na linha de comando, nao as imprime e nao dispara e-mail. Apenas o
+usuario 001, ativo e com perfil Admin, pode ser alterado.
+
+A senha fica armazenada em hash Argon2 e `alterar_senha=T`.
+Depois, no Swagger: `POST /api/v1/auth/login` -> **Authorize** com o access token
+-> `POST /api/v1/auth/change-password` com uma nova senha definitiva. Verifique
+o novo login com `must_change_password=false`.
+
+Esta operacao e exclusiva do operador com acesso ao container, e nao faz
+parte da API publica. Em producao, a recuperacao deve usar token de ativacao
+com expiracao e verificacao de posse da conta.
+
 ## Integracao de e-mail
 
 - SDK oficial: `mailersend==2.4.0`; API version fixada em `v1` para previsibilidade.
