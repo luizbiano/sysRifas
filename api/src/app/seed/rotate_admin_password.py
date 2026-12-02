@@ -14,6 +14,7 @@ from app.core.constants import SeedConstants
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.data.base_data import utc_now
+from app.model.perfil_model import PerfilModel  # noqa: F401 - registra tabela referenciada no metadata
 from app.model.usuario_model import UsuarioModel
 
 
