@@ -1,8 +1,8 @@
-"""Bootstrap idempotente do administrador no startup, apos executar Alembic.
+"""Bootstrap idempotente do administrador no startup, apos Alembic.
 
-Senha temporaria: gerada com secrets; persistimos somente hash Argon2.
-Transacao: insere usuario e envia e-mail antes de confirmar; se SMTP falhar,
-faz rollback e uma nova inicializacao podera tentar novamente.
+Senha temporaria gerada com secrets e persistida somente como hash Argon2.
+A API de e-mail aceita o envio antes do commit do banco: as duas operacoes
+nao sao atomicas. Em producao, substituir por link de ativacao de uso unico.
 """
 import logging
 import secrets
@@ -33,7 +33,6 @@ def create_initial_data(db: Session) -> bool:
         return False
     if "@" not in SYS_USER_ADMIN:
         raise RuntimeError("SYS_USER_ADMIN deve conter um endereco de e-mail valido")
-    # Um lock de transacao evita que duas instancias inicializem o admin ao mesmo tempo.
     db.execute(text("SELECT pg_advisory_xact_lock(845712389)"))
     try:
         existing = db.get(UsuarioModel, "001")
@@ -57,7 +56,7 @@ def create_initial_data(db: Session) -> bool:
         db.flush()
         send_initial_password(SYS_USER_ADMIN, password)
         db.commit()
-        logger.info("Administrador inicial criado e credenciais enviadas por e-mail.")
+        logger.info("Administrador inicial criado; envio das credenciais aceito pelo MailerSend.")
         return True
     except Exception:
         db.rollback()
@@ -68,7 +67,6 @@ def bootstrap_admin_on_startup():
     if not SYS_USER_ADMIN:
         logger.warning("SYS_USER_ADMIN vazio; administrador nao sera criado automaticamente.")
         return
-    # Alembic pode ainda nao ter sido executado no primeiro start.
     inspection = inspect(engine)
     if not inspection.has_table("perfil") or not inspection.has_table("usuario"):
         logger.warning("Tabelas ainda nao foram criadas. Execute alembic upgrade head e reinicie a API.")
