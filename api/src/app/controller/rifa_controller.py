@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -41,6 +41,10 @@ def create(
     db: Session = Depends(get_db),
     actor: UsuarioLogado = Depends(require_active_session),
 ):
+    # Novos cadastros sempre exigem extracao futura e posicoes de premiacao.
+    # Compatibilidade de modelos sem extracao fica restrita a registros legados.
+    if dados.id_extracao is None:
+        raise HTTPException(422, "Informe uma extracao futura e os premios por posicao")
     return RifaService.create(db, actor, dados)
 
 
