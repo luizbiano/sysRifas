@@ -225,3 +225,40 @@ def test_seller_can_delete_draft_and_release_prize(db):
     prize_id = r.id_premio
     RifaService.delete(db, SELLER, r.id)
     assert db.query(PremioModel).filter_by(id=prize_id).one().status == "DISPONIVEL"
+
+
+def test_reservation_keeps_original_numbers_after_expiry(db):
+    import json
+    r = published(db)
+    res = RifaService.reserve(db, BUYER, r.id, [3, 1])
+    assert json.loads(res.numeros_json) == [1, 3]
+    res.expira_em = utc_now() - timedelta(seconds=1)
+    db.commit()
+    RifaService.ticket_page(db, SELLER, r.id, 0, 10)
+    db.refresh(res)
+    assert res.status == "EXPIRADA"
+    assert json.loads(res.numeros_json) == [1, 3]
+
+
+def test_delete_with_pending_reservations_preserves_history(db):
+    r = published(db)
+    res = RifaService.reserve(db, BUYER, r.id, [1, 2])
+    RifaService.delete(db, SELLER, r.id)
+    db.refresh(res)
+    assert res.status == "CANCELADA"
+    assert db.query(BilheteModel).filter_by(id_rifa=r.id, status="RESERVADO").count() == 0
+    assert db.query(BilheteModel).filter_by(id_rifa=r.id).count() == 3
+    assert RifaService.page(db, SELLER, 0, 50)[1] == 0
+
+
+def test_extension_logs_user_and_previous_deadline(db):
+    r = published(db)
+    previous = r.data_encerramento
+    new = previous + timedelta(days=1)
+    RifaService.extend(db, ADMIN, r.id, ProrrogacaoCreate(
+        nova_data_encerramento=new, motivo="Solicitado pelo vendedor"))
+    event = db.query(RifaProrrogacaoModel).one()
+    assert event.usuario_responsavel == ADMIN.id
+    assert event.usr_inclusao == ADMIN.id
+    assert event.data_encerramento_anterior == previous
+    assert event.data_encerramento_nova == new
