@@ -131,6 +131,12 @@ class RifaService:
             rifa = RifaService._get(db, id, actor, write=True)
             RifaService._manage(actor, rifa)
             patch = data.model_dump(exclude_unset=True, exclude_none=True)
+            if rifa.id_extracao and "quantidade_bilhetes" in patch and patch["quantidade_bilhetes"] not in (10, 20, 25, 100, 1000, 10000):
+                raise HTTPException(409, "Quantidade de bilhetes nao permitida")
+            if rifa.id_extracao and "data_encerramento" in patch:
+                extracao = db.query(ExtracaoModel).filter(ExtracaoModel.id == rifa.id_extracao).first()
+                if not extracao or patch["data_encerramento"] > extracao.data_extracao:
+                    raise HTTPException(409, "Prazo comercial posterior ao horario da extracao")
             if "quantidade_bilhetes" in patch and rifa.status != "RASCUNHO":
                 raise HTTPException(409, "Quantidade de bilhetes imutavel apos publicacao")
             if "valor_bilhete" in patch and rifa.primeira_venda_em is not None:
@@ -243,6 +249,10 @@ class RifaService:
             new = data.nova_data_encerramento
             if rifa.status != "ATIVA" or not rifa.data_encerramento:
                 raise HTTPException(409, "Somente rifa ativa pode ser prorrogada")
+            if rifa.id_extracao:
+                extracao = db.query(ExtracaoModel).filter(ExtracaoModel.id == rifa.id_extracao).first()
+                if not extracao or new > extracao.data_extracao:
+                    raise HTTPException(409, "Prorrogacao ultrapassa a extracao; aguarde reprogramacao")
             if new <= now or new <= rifa.data_encerramento:
                 raise HTTPException(409, "Nova data deve ser futura e posterior a data atual")
             db.add(RifaProrrogacaoModel(
