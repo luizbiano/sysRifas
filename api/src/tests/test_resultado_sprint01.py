@@ -130,3 +130,31 @@ def test_seller_cannot_claim_other_seller_prize(db):
     with pytest.raises(HTTPException) as err:
         novo(db, [p.id])
     assert err.value.status_code == 404
+
+
+def test_publish_conflict_keeps_second_draft_untouched(db):
+    p = prize(db)
+    first = novo(db, [p.id], modalidade="PT")
+    second = novo(db, [p.id], modalidade="PTM")
+    RifaService.publish(db, SELLER, first.id)
+    with pytest.raises(HTTPException) as err:
+        RifaService.publish(db, SELLER, second.id)
+    assert err.value.status_code == 409
+    db.refresh(second)
+    assert second.status == "RASCUNHO"
+    assert db.query(RifaPremioModel).filter_by(id_rifa=second.id).one().quantidade_reservada == 0
+    assert db.get(PremioModel, p.id).quantidade_reservada_rifas == 1
+
+
+def test_prize_two_units_can_be_reserved_by_two_rifas(db):
+    p = prize(db)
+    p.quantidade = 2
+    db.commit()
+    first = novo(db, [p.id], modalidade="PT")
+    second = novo(db, [p.id], modalidade="PTM")
+    RifaService.publish(db, SELLER, first.id)
+    RifaService.publish(db, SELLER, second.id)
+    assert db.get(PremioModel, p.id).quantidade_reservada_rifas == 2
+    RifaService.delete(db, SELLER, first.id)
+    assert db.get(PremioModel, p.id).quantidade_reservada_rifas == 1
+    assert db.get(PremioModel, p.id).status == "DISPONIVEL"
