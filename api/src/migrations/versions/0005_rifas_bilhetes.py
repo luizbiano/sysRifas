@@ -94,6 +94,7 @@ def upgrade():
         sa.Column("usuario_responsavel", sa.String(3), sa.ForeignKey("usuario.id"), nullable=False),
         sa.Column("data_operacao", sa.DateTime(), nullable=False),
         sa.Column("motivo", sa.Text()),
+        *audit(),
     )
     op.create_index("ix_rifa_prorrogacao_id_rifa", "rifa_prorrogacao", ["id_rifa"])
 
