@@ -7,7 +7,7 @@ from app.schema.auth_schema import UsuarioLogado
 from app.schema.pagination_schema import Page, page_response
 from app.schema.rifa_schema import (
     BilheteAdminResponse, BilheteResponse, BilheteSelecao, ProrrogacaoCreate,
-    ReservaResponse, RifaCreate, RifaIndicadores, RifaResponse, RifaUpdate,
+    ReservaResponse, RifaCreate, RifaIndicadores, RifaResponse, RifaUpdate, RifaPremioResponse,
     VendaManualCreate,
 )
 from app.service.rifa_service import RifaService
@@ -107,6 +107,19 @@ def delete(
     actor: UsuarioLogado = Depends(require_active_session),
 ):
     RifaService.delete(db, actor, id)
+
+
+@router.get("/{id}/premiacoes", response_model=list[RifaPremioResponse])
+def listar_premiacoes(
+    id: str,
+    db: Session = Depends(get_db),
+    actor: UsuarioLogado = Depends(require_active_session),
+):
+    from app.model.resultado_model import RifaPremioModel
+    RifaService.get(db, actor, id)
+    return db.query(RifaPremioModel).filter(
+        RifaPremioModel.id_rifa == id, RifaPremioModel.fl_delete == "F",
+    ).order_by(RifaPremioModel.posicao).all()
 
 
 @router.get("/{id}/indicadores", response_model=RifaIndicadores)
