@@ -68,7 +68,7 @@ class BilheteModel(Base, AuditModel):
     id_vendedor_confirmacao = Column(String(3), ForeignKey("usuario.id"), nullable=True)
 
 
-class RifaProrrogacaoModel(Base):
+class RifaProrrogacaoModel(Base, AuditModel):
     __tablename__ = "rifa_prorrogacao"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
