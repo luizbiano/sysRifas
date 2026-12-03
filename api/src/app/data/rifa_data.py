@@ -26,6 +26,14 @@ class RifaData:
         return q.first() is not None
 
     @staticmethod
+    def legacy_prize_is_linked(db, prize_id):
+        return db.query(RifaModel.id).filter(
+            RifaModel.id_premio == prize_id,
+            RifaModel.id_extracao.is_(None),
+            RifaModel.fl_delete == "F",
+        ).first() is not None
+
+    @staticmethod
     def tickets(db, rifa_id, numbers=None, lock=False):
         q = db.query(BilheteModel).filter(BilheteModel.id_rifa == rifa_id, BilheteModel.fl_delete == "F")
         if numbers is not None:
