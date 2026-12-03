@@ -6,6 +6,7 @@ on:
       - feature/backend-core
       - feature/produtos-premios
       - feature/rifas-bilhetes
+      - feature/resultado-sorteio
       - develop
   pull_request:
     branches:
