@@ -5,6 +5,7 @@ on:
     branches:
       - feature/backend-core
       - feature/produtos-premios
+      - feature/rifas-bilhetes
       - develop
   pull_request:
     branches:
