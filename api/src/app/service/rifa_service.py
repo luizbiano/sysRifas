@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -237,6 +238,7 @@ class RifaService:
             reserva = ReservaModel(
                 id_rifa=id, id_comprador=actor.id, status="ATIVA",
                 criado_em=now, expira_em=now + timedelta(minutes=rifa.reserva_minutos),
+                numeros_json=json.dumps(sorted(numbers)),
                 usr_inclusao=actor.id, usr_modificacao=actor.id,
             )
             db.add(reserva)
