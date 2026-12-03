@@ -44,6 +44,24 @@ def create(
     return RifaService.create(db, actor, dados)
 
 
+@router.get("/compradores", response_model=list[dict])
+def search_buyers(
+    search: str = Query(min_length=2, max_length=100),
+    db: Session = Depends(get_db),
+    actor: UsuarioLogado = Depends(require_active_session),
+):
+    from sqlalchemy import or_
+    from app.model.usuario_model import UsuarioModel
+    from app.service.catalogo_access import assert_catalog_permission
+    assert_catalog_permission(actor)
+    term = "%" + search.replace("%", r"\\%").replace("_", r"\\_") + "%"
+    rows = db.query(UsuarioModel).filter(
+        UsuarioModel.id_perfil == "003", UsuarioModel.fl_delete == "F",
+        or_(UsuarioModel.nome.ilike(term, escape="\\"), UsuarioModel.email.ilike(term, escape="\\")),
+    ).order_by(UsuarioModel.nome).limit(20).all()
+    return [{"id": u.id, "nome": u.nome, "email": u.email} for u in rows]
+
+
 @router.get("/{id}", response_model=RifaResponse)
 def get_by_id(
     id: str,
