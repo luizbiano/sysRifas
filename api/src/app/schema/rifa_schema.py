@@ -106,6 +106,7 @@ class ReservaResponse(BaseModel):
     status: str
     criado_em: datetime
     expira_em: datetime
+    numeros_json: str
 
 
 class RifaIndicadores(BaseModel):
