@@ -12,6 +12,7 @@ class PremioModel(Base, AuditModel):
     __table_args__ = (
         CheckConstraint("status IN ('DISPONIVEL', 'VINCULADO', 'UTILIZADO')", name="ck_premio_status"),
         CheckConstraint("quantidade > 0", name="ck_premio_quantidade"),
+        CheckConstraint("quantidade_reservada_rifas >= 0 AND quantidade_reservada_rifas <= quantidade", name="ck_premio_reservas"),
     )
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))
@@ -22,3 +23,4 @@ class PremioModel(Base, AuditModel):
     valor_estimado = Column(Numeric(12, 2), nullable=True)
     quantidade = Column(Integer, nullable=False, default=1)
     status = Column(String(16), nullable=False, default="DISPONIVEL")
+    quantidade_reservada_rifas = Column(Integer, nullable=False, default=0)
