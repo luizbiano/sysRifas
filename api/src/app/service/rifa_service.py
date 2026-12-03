@@ -160,6 +160,8 @@ class RifaService:
                 usuario_responsavel=actor.id,
                 data_operacao=now,
                 motivo=data.motivo,
+                usr_inclusao=actor.id,
+                usr_modificacao=actor.id,
             ))
             rifa.data_encerramento = new
             rifa.dt_modificacao = now
