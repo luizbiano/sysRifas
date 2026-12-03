@@ -187,6 +187,26 @@ class RifaService:
                 prize.status = "DISPONIVEL"
                 prize.dt_modificacao = now
                 prize.usr_modificacao = actor.id
+            # Cancela reservas pendentes sem perder seu historico de numeros.
+            active_reservations = db.query(ReservaModel).filter(
+                ReservaModel.id_rifa == rifa.id,
+                ReservaModel.status == "ATIVA",
+            ).with_for_update().all()
+            for reservation in active_reservations:
+                for ticket in db.query(BilheteModel).filter(
+                    BilheteModel.id_reserva == reservation.id,
+                    BilheteModel.status == "RESERVADO",
+                ).order_by(BilheteModel.numero).with_for_update().all():
+                    ticket.status = "DISPONIVEL"
+                    ticket.id_reserva = None
+                    ticket.id_comprador = None
+                    ticket.reservado_em = None
+                    ticket.reserva_expira_em = None
+                    ticket.dt_modificacao = now
+                    ticket.usr_modificacao = actor.id
+                reservation.status = "CANCELADA"
+                reservation.dt_modificacao = now
+                reservation.usr_modificacao = actor.id
             rifa.fl_delete = "T"
             rifa.dt_delete = now
             rifa.usr_delete = actor.id
@@ -212,7 +232,9 @@ class RifaService:
 
     @staticmethod
     def indicadores(db, actor, id):
-        rifa = RifaService._get(db, id, actor)
+        rifa = RifaService._get(db, id, actor, write=True)
+        if RifaData.expire_reservations(db, rifa.id, utc_now()):
+            db.commit()
         totals = RifaData.counts(db, rifa.id)
         return {
             "quantidade_total": rifa.quantidade_bilhetes,
