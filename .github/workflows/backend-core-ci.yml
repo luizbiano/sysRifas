@@ -5,6 +5,7 @@ on:
     branches:
       - feature/backend-core
       - feature/produtos-premios
+      - feature/rifas-bilhetes
       - develop
   pull_request:
     branches:
@@ -14,6 +15,20 @@ on:
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: sysrifas
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sysrifas"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: api/src
@@ -34,8 +49,15 @@ jobs:
       - name: Compile Python source
         run: python -m compileall -q app tests
 
-      - name: Run unit tests
+      - name: Migrate PostgreSQL to head
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sysrifas
+        run: python -m alembic upgrade head
+
+      - name: Run unit tests and PostgreSQL concurrency tests
         env:
           JWT_SECRET_KEY: ci-test-secret-with-at-least-thirty-two-characters
           SYS_USER_ADMIN: ""
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sysrifas
+          SYSRIFAS_TEST_PG: "1"
         run: python -m pytest -q

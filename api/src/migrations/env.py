@@ -7,6 +7,7 @@ from app.model.perfil_model import PerfilModel  # noqa: F401
 from app.model.usuario_model import UsuarioModel  # noqa: F401
 from app.model.produto_model import ProdutoModel  # noqa: F401
 from app.model.premio_model import PremioModel  # noqa: F401
+from app.model.rifa_model import RifaModel, BilheteModel, ReservaModel, RifaProrrogacaoModel  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))

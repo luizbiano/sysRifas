@@ -213,3 +213,42 @@ Em homologacao, usar o Excel de 120 Produtos gerado para testar 3 paginas no gri
 Nao e necessaria migration nova. Requer `openpyxl` e `python-multipart`
 instalados no ambiente via `docker compose up --build -d`.
 
+
+
+## Bloco 04 — Rifas e Bilhetes (feature/rifas-bilhetes)
+
+Esta branch adiciona a revisão Alembic `0005_rifas_bilhetes`, modelos `RifaModel`, `BilheteModel`, `ReservaModel` e `RifaProrrogacaoModel` e endpoints `/api/v1/rifa`. **Não implementar nem presumir sorteios ou gateways de pagamento nesta etapa.**
+
+### Atualizar uma instalação existente
+
+```powershell
+# Na pasta api/src (dentro do repositorio sysRifas)
+git fetch origin
+git switch feature/rifas-bilhetes
+git pull --ff-only
+docker compose up -d --build
+docker compose run --rm api alembic upgrade head
+docker compose up -d --force-recreate api
+docker compose ps
+docker compose exec api python -m pytest -q
+```
+
+Se a branch ainda não existir localmente, `git switch --track origin/feature/rifas-bilhetes`. **Não execute `docker compose down -v`**. O PostgreSQL com dados das versões anteriores será migrado, não recriado.
+
+### Contratos principais
+
+- `POST /api/v1/rifa/` — cria RASCUNHO e vincula prêmio DISPONIVEL do Vendedor (o prêmio fica reservado enquanto a rifa existir).
+- `GET /api/v1/rifa/page`, `GET /api/v1/rifa/{id}`, `PUT /api/v1/rifa/{id}`, `DELETE /api/v1/rifa/{id}` — listagem, detalhe, edição restrita e exclusão lógica.
+- `POST /api/v1/rifa/{id}/publicar` — gera bilhetes `1..N` atomicamente.
+- `POST /api/v1/rifa/{id}/prorrogar` — Vendedor dono/Admin estendem data de encerramento com histórico.
+- `GET /api/v1/rifa/{id}/bilhetes`, `GET /api/v1/rifa/{id}/indicadores` — grade de disponibilidade e contadores.
+- `POST /api/v1/rifa/{id}/bilhetes/reservar` — Comprador reserva lote atômico, prazo 15 min por padrão.
+- `POST /api/v1/rifa/{id}/bilhetes/venda-manual` — Vendedor/Admin registram venda a Comprador cadastrado exigindo confirmação de recebimento.
+- `POST /api/v1/rifa/{id}/reservas/{reserva_id}/cancelar` — cancelar reserva ativa.
+- `GET /api/v1/rifa/compradores?search=nome` — busca limitada a 20 compradores ativos para a venda manual; somente Vendedor/Admin.
+
+A validação de concorrência usa bloqueio pessimista na Rifa antes de operações de reserva e venda. Para testá-la efetivamente, o CI usa PostgreSQL (SQLite não comprova FOR UPDATE).
+
+**Regras:** quantidade fixa após publicação; preço alterável até a primeira venda, depois imutável; prazo vencido bloqueia novas vendas/reservas mas pode ser prorrogado pelo dono/Admin; Vendedor não exclui rifa com vendas; Admin pode excluir logicamente preservando histórico; comprador escolhe números sem limite por rifa.
+
+O frontend correspondente está na branch `feature/rifas-bilhetes` de `luizbiano/sysRifas_Front`. Consulte o roteiro de homologação `docs/HOMOLOGACAO_RIFAS_BILHETES.md` nesse repositório.
