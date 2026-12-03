@@ -9,6 +9,8 @@ from app.model.produto_model import ProdutoModel  # noqa: F401
 from app.model.premio_model import PremioModel  # noqa: F401
 from app.model.rifa_model import RifaModel, BilheteModel, ReservaModel, RifaProrrogacaoModel  # noqa: F401
 
+from app.model.resultado_model import ExtracaoModel, RifaPremioModel  # noqa: F401
+
 config = context.config
 config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 if config.config_file_name is not None:
