@@ -57,6 +57,7 @@ def upgrade():
         sa.Column("status", sa.String(16), nullable=False, server_default="ATIVA"),
         sa.Column("criado_em", sa.DateTime(), nullable=False),
         sa.Column("expira_em", sa.DateTime(), nullable=False),
+        sa.Column("numeros_json", sa.Text(), nullable=False, server_default="[]"),
         *audit(),
         sa.CheckConstraint("status IN ('ATIVA','EXPIRADA','CANCELADA','CONFIRMADA')", name="ck_reserva_status"),
     )
