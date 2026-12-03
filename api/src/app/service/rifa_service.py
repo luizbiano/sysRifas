@@ -74,7 +74,7 @@ class RifaService:
                 if len(premios) != len(ids) or any(p.id_vendedor != owner for p in premios):
                     raise HTTPException(404, "Premio nao encontrado para vendedor")
                 for p in premios:
-                    if p.status == "UTILIZADO" or RifaData.prize_is_linked(db, p.id):
+                    if p.status == "UTILIZADO" or RifaData.legacy_prize_is_linked(db, p.id):
                         raise HTTPException(409, "Premio indisponivel")
                     required = sum(item.id_premio == p.id for item in data.premiacoes)
                     # Estoque ja foi debitado do Produto ao cadastrar o Premio.
@@ -102,7 +102,7 @@ class RifaService:
                 ).with_for_update().first()
                 if not prize or prize.id_vendedor != owner:
                     raise HTTPException(404, "Premio nao encontrado para vendedor")
-                if prize.status != "DISPONIVEL" or RifaData.prize_is_linked(db, prize.id):
+                if prize.status != "DISPONIVEL" or RifaData.prize_is_linked(db, prize.id) or prize.quantidade_reservada_rifas:
                     raise HTTPException(409, "Premio ja vinculado a uma rifa")
                 rifa = RifaModel(
                     **data.model_dump(exclude={"id_vendedor", "premiacoes"}),
@@ -191,7 +191,7 @@ class RifaService:
                     premio = by_id[position.id_premio]
                     if premio.id_vendedor != rifa.id_vendedor or premio.status == "UTILIZADO":
                         raise HTTPException(409, "Premio indisponivel para vendedor")
-                    if RifaData.prize_is_linked(db, premio.id):
+                    if RifaData.legacy_prize_is_linked(db, premio.id):
                         raise HTTPException(409, "Premio vinculado a rifa legada")
                 for premio in premios:
                     requested = sum(p.id_premio == premio.id for p in positions)
