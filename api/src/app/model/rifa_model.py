@@ -44,6 +44,7 @@ class ReservaModel(Base, AuditModel):
     status = Column(String(16), nullable=False, default="ATIVA")
     criado_em = Column(DateTime, nullable=False)
     expira_em = Column(DateTime, nullable=False)
+    numeros_json = Column(Text, nullable=False, default="[]")
 
 
 class BilheteModel(Base, AuditModel):
