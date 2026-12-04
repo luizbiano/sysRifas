@@ -57,7 +57,7 @@ python -m app.jobs.resultado_worker --once
 | Teste | Cenário | Status |
 |---|---|---|
 | H09 | Calcular a correspondência das milhares nas seis quantidades de bilhetes, inclusive zeros | **Aprovado — conferência manual das seis quantidades (milhar 2959)** |
-| H10 | Uma mesma milhar/intervalo resultar no mesmo bilhete em duas posições | Aguardando homologação |
+| H10 | Uma mesma milhar/intervalo resultar no mesmo bilhete em duas posições | **Aprovado — bilhete 6 contemplado na 2ª e 4ª posições (teste manual)** |
 | H11 | Rifa totalmente vendida antes do corte aguardar o resultado sem reprogramação | Aguardando homologação |
 | H12 | Rifa com bilhetes disponíveis após o corte mudar para próxima extração da mesma modalidade | Aguardando homologação |
 | H13 | Reprogramar novamente após nova extração não elegível, sem limite e com histórico | Aguardando homologação |
