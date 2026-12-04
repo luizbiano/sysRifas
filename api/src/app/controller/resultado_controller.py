@@ -6,7 +6,8 @@ from app.core.constants import SeedConstants
 from app.core.database import get_db
 from app.core.dependencies import require_active_session
 from app.schema.auth_schema import UsuarioLogado
-from app.schema.apuracao_schema import SimulacaoCreate, SimulacaoResponse, HistoricoExtracaoResponse
+from app.schema.apuracao_schema import SimulacaoCreate, SimulacaoResponse, HistoricoExtracaoResponse, VincularExtracaoCreate
+from app.schema.rifa_schema import RifaResponse
 from app.service.resultado_service import ResultadoService
 
 router = APIRouter(prefix="/resultado", tags=["Resultado e Sorteio - Homologacao"])
@@ -20,6 +21,16 @@ def processar_cortes(
     if actor.id_perfil != SeedConstants.ADMIN.PERFIL_ID:
         raise HTTPException(403, "Somente Admin pode executar processamento de cortes")
     return ResultadoService.processar_cortes(db)
+
+
+@router.post("/rifa/{rifa_id}/vincular-extracao", response_model=RifaResponse)
+def vincular_extracao(
+    rifa_id: str,
+    payload: VincularExtracaoCreate,
+    db: Session = Depends(get_db),
+    actor: UsuarioLogado = Depends(require_active_session),
+):
+    return ResultadoService.vincular_proxima_extracao(db, actor, rifa_id, payload.id_extracao)
 
 
 @router.get("/rifa/{rifa_id}/historico", response_model=list[HistoricoExtracaoResponse])
