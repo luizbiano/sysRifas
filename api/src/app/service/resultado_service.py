@@ -38,6 +38,71 @@ class ResultadoService:
         ).order_by(ExtracaoModel.data_extracao, ExtracaoModel.id).first()
 
     @staticmethod
+    def vincular_proxima_extracao(db, actor, id_rifa, id_extracao):
+        """Vincula explicitamente a proxima ocorrencia, apos o corte sem premio.
+
+        Nao muda prazo de venda e nao permite escolher uma modalidade ou
+        ocorrencia posterior arbitraria. Historico ja aberto recebe a
+        extracao nova sem duplicar o evento.
+        """
+        from app.core.constants import SeedConstants
+        if actor.id_perfil != SeedConstants.ADMIN.PERFIL_ID:
+            raise HTTPException(403, "Somente Admin pode vincular extracoes")
+        try:
+            rifa = db.query(RifaModel).filter(
+                RifaModel.id == id_rifa,
+                RifaModel.fl_delete == "F",
+            ).with_for_update().first()
+            if rifa is None:
+                raise HTTPException(404, "Rifa nao encontrada")
+            if rifa.status != "ATIVA" or rifa.apuracao_status != "AGUARDANDO_CALENDARIO":
+                raise HTTPException(409, "Rifa nao esta aguardando calendario")
+            anterior = db.query(ExtracaoModel).filter(
+                ExtracaoModel.id == rifa.id_extracao,
+                ExtracaoModel.fl_delete == "F",
+            ).first()
+            if anterior is None:
+                raise HTTPException(409, "Extracao anterior nao encontrada")
+            now = utc_now()
+            proxima = ResultadoService._prox_extracao(db, anterior, now)
+            if proxima is None:
+                raise HTTPException(409, "Nao existe proxima extracao futura da mesma modalidade")
+            if proxima.id != id_extracao:
+                raise HTTPException(409, "Escolha a proxima extracao cronologica da mesma modalidade")
+            evento = db.query(RifaExtracaoHistoricoModel).filter(
+                RifaExtracaoHistoricoModel.id_rifa == rifa.id,
+                RifaExtracaoHistoricoModel.id_extracao_anterior == anterior.id,
+                RifaExtracaoHistoricoModel.fl_delete == "F",
+            ).with_for_update().first()
+            if evento and evento.id_extracao_nova is not None:
+                raise HTTPException(409, "Rifa ja reprogramada para esta extracao")
+            if evento is None:
+                evento = RifaExtracaoHistoricoModel(
+                    id_rifa=rifa.id, id_extracao_anterior=anterior.id,
+                    id_extracao_nova=proxima.id,
+                    instante_corte=anterior.data_extracao,
+                    data_operacao=now, motivo="BILHETES_PENDENTES",
+                    usr_inclusao=actor.id, usr_modificacao=actor.id,
+                )
+                db.add(evento)
+            else:
+                evento.id_extracao_nova = proxima.id
+                evento.dt_modificacao = now
+                evento.usr_modificacao = actor.id
+            rifa.id_extracao = proxima.id
+            rifa.apuracao_status = "AGUARDANDO_CORTE"
+            rifa.dt_modificacao = now
+            rifa.usr_modificacao = actor.id
+            # Prazo comercial fica inalterado: apenas o endpoint explicito
+            # de prorrogacao pode voltar a abrir o periodo de vendas.
+            db.commit()
+            db.refresh(rifa)
+            return rifa
+        except Exception:
+            db.rollback()
+            raise
+
+    @staticmethod
     def processar_cortes(db, now=None, max_rifas=100):
         """Job idempotente. Bloqueio da Rifa serializa vendas e reprogramacoes.
 
