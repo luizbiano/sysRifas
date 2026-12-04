@@ -230,6 +230,8 @@ class RifaService:
                 usr_inclusao=actor.id, usr_modificacao=actor.id,
             ) for n in range(1, rifa.quantidade_bilhetes + 1))
             rifa.status = "ATIVA"
+            if rifa.id_extracao:
+                rifa.apuracao_status = "AGUARDANDO_CORTE"
             rifa.data_publicacao = now
             rifa.dt_modificacao = now
             rifa.usr_modificacao = actor.id
@@ -280,6 +282,8 @@ class RifaService:
         try:
             rifa = RifaService._get(db, id, actor, write=True)
             RifaService._manage(actor, rifa)
+            if rifa.apuracao_status == "AGUARDANDO_RESULTADO":
+                raise HTTPException(409, "Rifa aguardando apuracao nao pode ser excluida")
             if rifa.primeira_venda_em is not None and not RifaService._is_admin(actor):
                 raise HTTPException(403, "Somente administrador pode excluir rifa com vendas")
             # Trava permanente mesmo se uma venda fosse posteriormente revertida.
