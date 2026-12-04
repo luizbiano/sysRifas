@@ -1,0 +1,94 @@
+# SysRifas — Resultado e Sorteio · Sprint 02
+
+**Situação:** código preparado para homologação na branch `feature/resultado-sorteio`. Não integrar na `main` antes de homologar.
+
+## Escopo técnico entregue
+
+- Migração Alembic `0007_resultado_sprint02`: status independente de apuração, histórico de reprogramações, cabeçalhos e posições de **simulações** de apuração, com restrições de unicidade.
+- Retrocompatibilidade: Rifas da Sprint 01 já publicadas recebem `apuracao_status=AGUARDANDO_CORTE` na migração. Rifas legadas sem extração permanecem sem estado de apuração.
+- Fórmula determinística da milhar para 10, 20, 25, 100, 1.000 e 10.000 bilhetes; valores terminados em zero mapeiam ao último bilhete/grupo.
+- Apuração independente de até cinco posições, preservando repetições do bilhete vencedor.
+- Controle transacional do horário de corte da extração, usando vendas confirmadas **antes** da data/hora UTC prevista.
+- Reprogramação automática para a próxima extração programada da **mesma modalidade** com data futura em relação ao momento do processamento; histórico auditável por ocorrência.
+- Quando não há próxima ocorrência cadastrada, situação `AGUARDANDO_CALENDARIO`, sem inventar datas e sem perda da referência original. O próximo ciclo conclui a reprogramação quando existir opção elegível.
+- Rifa totalmente vendida no corte: `AGUARDANDO_RESULTADO`, sem alterar sua extração mesmo se a fonte atrasar.
+- Extração cancelada: reprogramação mesmo que a Rifa esteja totalmente vendida, desde que haja próxima ocorrência cadastrada.
+- Worker isolado, com intervalo configurável e repetição segura. Também há endpoint administrativo de execução manual para homologação.
+- Simulação apenas por Administrador após o corte e a confirmação de todas as vendas; resultados salvos com marca `SIMULADO`, sem publicação, pagamento, baixa ou entrega de prêmios.
+- Frontend: exibição de status da apuração, histórico das mudanças, formulário de simulação administrativa e botão administrativo para processar cortes.
+
+## API
+
+| Método | Endpoint | Acesso | Finalidade |
+|---|---|---|---|
+| POST | `/api/v1/resultado/processar-cortes` | Admin | Executar ciclo de cortes no horário atual |
+| GET | `/api/v1/resultado/rifa/{rifa_id}/historico` | Usuários autorizados a consultar a Rifa | Consultar reprogramações |
+| POST | `/api/v1/resultado/rifa/{rifa_id}/simular` | Admin | Gravar uma apuração **SIMULADA**, somente após elegibilidade |
+| GET | `/api/v1/resultado/rifa/{rifa_id}/simulacao` | Admin | Consultar a última simulação |
+
+Exemplo de entrada:
+
+```json
+{ "milhares": ["2959", "3456", "7595", "8076", "3513"] }
+```
+
+Uma Rifa de 20 bilhetes com duas premiações gerará os bilhetes `12` e `12`, concedendo duas posições ao mesmo bilhete (na simulação, não na publicação real).
+
+## Ativação do worker
+
+O processamento de cortes não é executado automaticamente pelo processo HTTP FastAPI. É necessário **iniciar um worker separado** com acesso ao mesmo banco:
+
+```bash
+cd api/src
+python -m alembic upgrade head
+python -m app.jobs.resultado_worker --interval 60
+```
+
+Para uma rodada única de teste:
+
+```bash
+python -m app.jobs.resultado_worker --once
+```
+
+**Importante:** o repositório não contém definição de Docker Compose. Adicione o processo worker à infraestrutura do ambiente de homologação/produção antes de considerar a reprogramação operacionalmente automática. Não execute múltiplas instâncias sem realizar testes de concorrência com o PostgreSQL. O job não conecta a provedores de resultados reais.
+
+## Roteiro de homologação
+
+| Teste | Cenário | Status |
+|---|---|---|
+| H09 | Calcular a correspondência das milhares nas seis quantidades de bilhetes, inclusive zeros | Aguardando homologação |
+| H10 | Uma mesma milhar/intervalo resultar no mesmo bilhete em duas posições | Aguardando homologação |
+| H11 | Rifa totalmente vendida antes do corte aguardar o resultado sem reprogramação | Aguardando homologação |
+| H12 | Rifa com bilhetes disponíveis após o corte mudar para próxima extração da mesma modalidade | Aguardando homologação |
+| H13 | Reprogramar novamente após nova extração não elegível, sem limite e com histórico | Aguardando homologação |
+| H14 | Falta de próxima extração resultar em `AGUARDANDO_CALENDARIO` até o cadastro da próxima | Aguardando homologação |
+| H15 | Admin simular cinco milhares depois do corte em Rifa elegível e receber posições acumulativas, sem publicação real | Aguardando homologação |
+| H16 | Reexecutar corte e simulação sem gerar duplicações | Aguardando homologação |
+
+Os testes unitários e de integração automatizados do CI são distintos da homologação funcional, que precisa de aprovação explícita.
+
+## Restrição de segurança
+
+Esta Sprint **não permite que a simulação gere ganhadores reais**. Não existe endpoint para lançar apurações reais, validar fontes, publicar resultados ou criar entregas. Esses fluxos permanecem bloqueados até a integração qualificada e as próximas sprints. A origem/cadastro de extrações em homologação não comprova autorização regulatória da operação.
+
+## Comandos para atualização
+
+Backend:
+
+```bash
+git switch feature/resultado-sorteio
+git pull --ff-only origin feature/resultado-sorteio
+cd api/src
+python -m alembic upgrade head
+```
+
+Frontend:
+
+```bash
+git switch feature/resultado-sorteio
+git pull --ff-only origin feature/resultado-sorteio
+npm install
+npm run dev
+```
+
+**Não reinicializar banco nem executar comandos de remoção de volumes.**
