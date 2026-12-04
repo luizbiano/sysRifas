@@ -126,6 +126,20 @@ PT de 04/12 → conferir as cinco milhares → Simular apuração → verificar
 bilhete contemplado e comprador. A escolha não afirma que a amostra pertence
 à extração das 14h.
 
+## Operação exclusivamente pela interface — Central de apuração
+
+Incluída no frontend a tela **Administração → Modelo de dados → Central de apuração** para Admin, reunindo:
+
+1. Selecionar a Rifa e acompanhar indicadores e situação comercial/de apuração.
+2. Cadastrar uma próxima extração (mesma modalidade) diretamente no formulário e usar **Processar cortes** para executar o endpoint administrativo sem terminal.
+3. Se a Rifa foi reprogramada (`AGUARDANDO_CORTE` com extração futura), prorrogar o prazo de vendas por formulário, com justificativa e data até a próxima extração. O prazo **não é alterado automaticamente**.
+4. Após o horário de corte, registrar **cinco milhares de TESTE** vinculadas à extração e executar **Simular apuração** quando a Rifa estiver `AGUARDANDO_RESULTADO`. Resultado já registrado é exibido sem permitir duplicação.
+5. Apresentar as posições, os números contemplados e os compradores da simulação já salva.
+
+**Regra preservada:** a Rifa `R-A4A4DFB14394` (`teste 2`) tinha 5 bilhetes vendidos de 10 na extração PT das 14h; logo, ela não pode ser contemplada pela extração anterior. Seu estado `AGUARDANDO_CALENDARIO` está correto. O operador deve cadastrar a próxima extração, processar a reprogramação, prorrogar explicitamente o encerramento comercial e garantir que todos os bilhetes sejam vendidos até o novo corte. Só então, após executar o corte e cadastrar as milhares, a opção de simulação será habilitada.
+
+**Limite:** toda apuração continua sendo de **homologação**. Não há resultado oficial, consulta a fontes independentes, notificação ou entrega de prêmio. O usuário não precisa executar comandos no backend para essas operações administrativas, mas precisa atualizar o frontend na branch de feature para receber a nova tela.
+
 ## Comandos para atualização
 
 Backend:
