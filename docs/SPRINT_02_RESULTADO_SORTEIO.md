@@ -58,11 +58,11 @@ python -m app.jobs.resultado_worker --once
 |---|---|---|
 | H09 | Calcular a correspondência das milhares nas seis quantidades de bilhetes, inclusive zeros | **Aprovado — conferência manual das seis quantidades (milhar 2959)** |
 | H10 | Uma mesma milhar/intervalo resultar no mesmo bilhete em duas posições | **Aprovado — bilhete 6 contemplado na 2ª e 4ª posições (teste manual)** |
-| H11 | Rifa totalmente vendida antes do corte aguardar o resultado sem reprogramação | Aguardando homologação |
+| H11 | Rifa totalmente vendida antes do corte aguardar o resultado sem reprogramação | **Aprovado — R-F7EB8063A095 ENCERRADA / AGUARDANDO_RESULTADO, extração PT 14h preservada** |
 | H12 | Rifa com bilhetes disponíveis após o corte mudar para próxima extração da mesma modalidade | Aguardando homologação |
 | H13 | Reprogramar novamente após nova extração não elegível, sem limite e com histórico | Aguardando homologação |
 | H14 | Falta de próxima extração resultar em `AGUARDANDO_CALENDARIO` até o cadastro da próxima | Aguardando homologação |
-| H15 | Admin simular cinco milhares depois do corte em Rifa elegível e receber posições acumulativas, sem publicação real | Aguardando homologação |
+| H15 | Admin simular cinco milhares depois do corte em Rifa elegível e receber posições acumulativas, sem publicação real | **Aprovado — simulação Admin: milhar 1695 → bilhete 5, comprador 002, sem publicação oficial** |
 | H16 | Reexecutar corte e simulação sem gerar duplicações | Aguardando homologação |
 
 Os testes unitários e de integração automatizados do CI são distintos da homologação funcional, que precisa de aprovação explícita.
@@ -147,3 +147,7 @@ npm run dev
 ```
 
 **Não reinicializar banco nem executar comandos de remoção de volumes.**
+
+### Evidência funcional complementar — H15
+
+Em 04/12/2026, o usuário confirmou a simulação da Rifa `R-F7EB8063A095`: extração `PT` das 14h, 10 de 10 bilhetes vendidos; a primeira milhar `1695` produziu o bilhete `5`, comprador `002`, em posição `1`, com indicação `SIMULAÇÃO (NÃO OFICIAL)`. Os estados comerciais e de apuração permaneceram, respectivamente, `ENCERRADA` e `AGUARDANDO_RESULTADO`, como esperado.
