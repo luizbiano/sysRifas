@@ -99,7 +99,7 @@ class ResultadoDigitadoService:
                 ResultadoDigitadoModel.chave_amostra == key,
             ).first()
             if row is not None:
-                rows.append(_serialize(row))
+                rows.append(row)
                 continue
             lines = []
             for position, text in enumerate(values, 1):
