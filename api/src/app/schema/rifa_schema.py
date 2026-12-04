@@ -94,6 +94,7 @@ class RifaResponse(BaseModel):
     reserva_minutos: int
     id_extracao: str | None = None
     quantidade_premiacoes: int = 1
+    apuracao_status: str | None = None
     dt_inclusao: datetime
     usr_inclusao: str
 
