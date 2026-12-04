@@ -57,6 +57,21 @@ O encerramento comercial deve ocorrer ate o horario da extracao (UTC no transpor
 9. Exclua uma Rifa sem vendas e confirme a liberacao das reservas dos premios.
 10. Confirme que Rifas previamente existentes continuam consultaveis.
 
+## Registro de homologação funcional
+
+| Teste | Cenário | Situação |
+|---|---|---|
+| H01 | Administrador cadastra uma extração na tela independente Administração → Modelo de dados → Extrações | **Aprovado — confirmado pelo usuário** |
+| H02 | Vendedor cria uma Rifa vinculada à extração previamente cadastrada pelo Administrador | **Aprovado — confirmado pelo usuário** |
+| H03 | Rifa de 25 números com duas posições premiadas: confirmar que o rascunho não reserva unidades | Pendente de confirmação |
+| H04 | Publicação: gerar 25 bilhetes e reservar uma unidade por posição premiada | Pendente de confirmação |
+| H05 | Segunda tentativa de publicação retorna HTTP 409 | Pendente de confirmação |
+| H06 | Bloqueio de premiações acima do saldo | Pendente de confirmação |
+| H07 | Exclusão sem vendas libera unidades reservadas | Pendente de confirmação |
+| H08 | Compatibilidade com Rifas anteriores | Pendente de confirmação |
+
+As confirmações H01 e H02 referem-se somente aos fluxos informados pelo usuário; não representam aprovação antecipada de estoque, publicação ou demais cenários.
+
 ## Compatibilidade e limites
 
 - Rifas existentes nao recebem extracao retroativa nem sao apuradas nesta Sprint.
