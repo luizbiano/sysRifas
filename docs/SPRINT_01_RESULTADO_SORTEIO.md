@@ -65,12 +65,12 @@ O encerramento comercial deve ocorrer ate o horario da extracao (UTC no transpor
 | H02 | Vendedor cria uma Rifa vinculada à extração previamente cadastrada pelo Administrador | **Aprovado — confirmado pelo usuário** |
 | H03 | Rifa de 25 números com duas posições premiadas: confirmar que o rascunho não reserva unidades | **Aprovado — confirmado pelo usuário** |
 | H04 | Publicação: gerar 25 bilhetes e reservar uma unidade por posição premiada | **Aprovado — confirmado pelo usuário** |
-| H05 | Segunda tentativa de publicação retorna HTTP 409 | Pendente de confirmação |
-| H06 | Bloqueio de premiações acima do saldo | Pendente de confirmação |
-| H07 | Exclusão sem vendas libera unidades reservadas | Pendente de confirmação |
-| H08 | Compatibilidade com Rifas anteriores | Pendente de confirmação |
+| H05 | Segunda tentativa de publicação retorna HTTP 409 | **Aprovado — confirmado pelo usuário** |
+| H06 | Bloqueio de premiações acima do saldo | **Aprovado — confirmado pelo usuário** |
+| H07 | Exclusão sem vendas libera unidades reservadas | **Aprovado — confirmado pelo usuário** |
+| H08 | Compatibilidade com Rifas anteriores | **Aprovado — confirmado pelo usuário** |
 
-As confirmações H01 e H02 referem-se somente aos fluxos informados pelo usuário; não representam aprovação antecipada de estoque, publicação ou demais cenários.
+**Homologação funcional da Sprint 01 concluída: H01 a H08 aprovados conforme confirmações do usuário.** Os testes H05 a H08 foram confirmados em conjunto.
 
 ## Compatibilidade e limites
 
