@@ -71,6 +71,24 @@ Os testes unitários e de integração automatizados do CI são distintos da hom
 
 Esta Sprint **não permite que a simulação gere ganhadores reais**. Não existe endpoint para lançar apurações reais, validar fontes, publicar resultados ou criar entregas. Esses fluxos permanecem bloqueados até a integração qualificada e as próximas sprints. A origem/cadastro de extrações em homologação não comprova autorização regulatória da operação.
 
+## Extensão de homologação — cadastro manual de resultados
+
+Criada a tela administrativa **Administração → Modelo de dados → Resultados de extrações**, com:
+
+- Botão **Importar amostra 04/12**: grava uma única vez três registros de AMOSTRA (PPT, PTM e PT) da imagem fornecida pelo usuário. Conserva as **sete posições e grupos**, preserva os zeros à esquerda e guarda também o texto original quando veio com 3 dígitos (316, 328 ou 959). Como a imagem não informa o horário de cada resultado, **não vincula** amostras a extrações ou Rifas automaticamente.
+- Botão **Cadastrar resultado**: permite ao Admin selecionar uma extração cadastrada no calendário, inclusive após seu horário, e digitar de cinco a sete milhares (quatro dígitos) com grupo opcional, por posição.
+- Registros são persistidos como `TESTE`; requisições duplicadas para a mesma extração retornam HTTP 409. A API impede lançamentos antes da hora programada (HTTP 409), rejeita milhares inválidas (422) e restringe o acesso a Admin (403).
+- **Não há alteração do status da extração nem disparo de apuração oficial ou de entrega.** O módulo é uma etapa preparatória para futura API e validação de duas fontes independentes. Para testes de contemplados, permanece disponível a simulação separada de apuração.
+
+### Endpoints novos
+
+- `GET /api/v1/extracao/admin`: lista as extrações passadas e futuras para seleção, exclusivamente Admin.
+- `GET /api/v1/resultado-manual/`: lista os resultados cadastrados, exclusivamente Admin.
+- `POST /api/v1/resultado-manual/`: salva resultado manual de teste após o horário de uma extração cadastrada, exclusivamente Admin.
+- `POST /api/v1/resultado-manual/importar-amostra-2026-12-04`: importação idempotente da foto, exclusivamente Admin.
+
+Migração incremental: **`0008_resultado_manual`**, preservando dados anteriores.
+
 ## Comandos para atualização
 
 Backend:
