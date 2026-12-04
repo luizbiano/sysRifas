@@ -31,6 +31,13 @@ def upgrade():
         "apuracao_status IS NULL OR apuracao_status IN "
         "('AGUARDANDO_CORTE','AGUARDANDO_RESULTADO','AGUARDANDO_CALENDARIO')"
     )
+    # Backfill das Rifas ja publicadas na Sprint 01. Legadas continuam NULL.
+    op.execute("""
+        UPDATE rifa
+        SET apuracao_status = 'AGUARDANDO_CORTE'
+        WHERE id_extracao IS NOT NULL AND fl_delete = 'F'
+          AND status IN ('ATIVA', 'ENCERRADA')
+    """)
     op.create_table(
         "rifa_extracao_historico",
         sa.Column("id", sa.String(36), primary_key=True),
