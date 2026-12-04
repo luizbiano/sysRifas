@@ -104,6 +104,28 @@ Resultado informado pelo usuário: `{'avaliadas': 2, 'elegiveis': 1, 'reprograma
 - **H11**: Rifa `R-F7EB8063A095` exibida com `ENCERRADA`, 10 de 10 vendidos e `AGUARDANDO_RESULTADO` (conferido pela captura de tela do usuário).
 - **H12/H14**: a outra Rifa foi encaminhada a `AGUARDANDO_CALENDARIO`; não houve reprogramação porque o worker não encontrou uma próxima extração futura elegível. A comprovação visual da Rifa H12 e sua futura reprogramação ainda depende de validação após cadastrar nova ocorrência.
 
+## Homologação da Rifa encerrada — visualização dos resultados de teste
+
+A Rifa `R-F7EB8063A095` (PT, 04/12/2026 às 14h, 10 de 10 bilhetes vendidos)
+permanece corretamente com status **comercial** `ENCERRADA` e status de apuração
+`AGUARDANDO_RESULTADO`. Esses status não são contraditórios.
+
+A amostra importada da foto foi persistida como `AMOSTRA` sem vínculo a
+uma extração específica, já que a imagem não apresenta o horário individual.
+Portanto, nenhuma apuração é criada automaticamente por essa importação.
+
+A interface da Rifa permite agora, exclusivamente ao Admin, **selecionar de
+forma explícita** um resultado de TESTE da mesma modalidade e data para
+pré-preencher a simulação. A opção sem horário validado mostra um alerta
+inequívoco. O botão **Simular apuração** continua sendo uma ação separada:
+persiste o resultado `SIMULADO` e exibe as posições, mas não altera o
+status comercial, não publica vencedores reais nem libera prêmios.
+
+O fluxo de homologação é: abrir Rifa elegível como Admin → selecionar amostra
+PT de 04/12 → conferir as cinco milhares → Simular apuração → verificar
+bilhete contemplado e comprador. A escolha não afirma que a amostra pertence
+à extração das 14h.
+
 ## Comandos para atualização
 
 Backend:
