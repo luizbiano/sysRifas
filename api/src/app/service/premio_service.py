@@ -57,7 +57,7 @@ class PremioService:
     @staticmethod
     def update(db, actor, id, dados):
         premio = PremioService.get_by_id(db, actor, id)
-        if premio.status != "DISPONIVEL":
+        if premio.status != "DISPONIVEL" or premio.quantidade_reservada_rifas > 0:
             raise HTTPException(409, "Premio ja vinculado/utilizado e nao pode ser alterado")
         patch = dados.model_dump(exclude_unset=True, exclude_none=True)
         if not PremioData.update_fields(premio, patch):

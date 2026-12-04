@@ -11,6 +11,7 @@ from app.data.rifa_data import RifaData
 from app.data.usuario_data import UsuarioData
 from app.model.premio_model import PremioModel
 from app.model.rifa_model import BilheteModel, ReservaModel, RifaModel, RifaProrrogacaoModel
+from app.model.resultado_model import ExtracaoModel, RifaPremioModel
 from app.service.catalogo_access import require_owner, resolve_owner
 
 
@@ -56,25 +57,67 @@ class RifaService:
     def create(db, actor, data):
         owner = resolve_owner(db, actor, data.id_vendedor)
         try:
-            prize = db.query(PremioModel).filter(
-                PremioModel.id == data.id_premio, PremioModel.fl_delete == "F",
-            ).with_for_update().first()
-            if not prize or prize.id_vendedor != owner:
-                raise HTTPException(404, "Premio nao encontrado para vendedor")
-            if prize.status != "DISPONIVEL" or RifaData.prize_is_linked(db, prize.id):
-                raise HTTPException(409, "Premio ja vinculado a uma rifa")
-            rifa = RifaModel(
-                **data.model_dump(exclude={"id_vendedor"}),
-                id_vendedor=owner,
-                codigo="R-" + uuid4().hex[:12].upper(),
-                status="RASCUNHO",
-                usr_inclusao=actor.id,
-                usr_modificacao=actor.id,
-            )
-            prize.status = "VINCULADO"
-            prize.dt_modificacao = utc_now()
-            prize.usr_modificacao = actor.id
-            db.add(rifa)
+            if data.id_extracao is not None:
+                extracao = db.query(ExtracaoModel).filter(
+                    ExtracaoModel.id == data.id_extracao,
+                    ExtracaoModel.fl_delete == "F",
+                    ExtracaoModel.status == "PROGRAMADA",
+                ).first()
+                if not extracao or extracao.data_extracao <= utc_now():
+                    raise HTTPException(409, "Selecione uma extracao futura e programada")
+                if not data.data_encerramento or data.data_encerramento > extracao.data_extracao:
+                    raise HTTPException(409, "Encerramento comercial deve ocorrer ate o horario da extracao")
+                ids = sorted(set(item.id_premio for item in data.premiacoes))
+                premios = db.query(PremioModel).filter(
+                    PremioModel.id.in_(ids), PremioModel.fl_delete == "F",
+                ).order_by(PremioModel.id).with_for_update().all()
+                if len(premios) != len(ids) or any(p.id_vendedor != owner for p in premios):
+                    raise HTTPException(404, "Premio nao encontrado para vendedor")
+                for p in premios:
+                    if p.status == "UTILIZADO" or RifaData.legacy_prize_is_linked(db, p.id):
+                        raise HTTPException(409, "Premio indisponivel")
+                    required = sum(item.id_premio == p.id for item in data.premiacoes)
+                    # Estoque ja foi debitado do Produto ao cadastrar o Premio.
+                    # Aqui verificamos saldo dentro das unidades do Premio.
+                    if p.quantidade - p.quantidade_reservada_rifas < required:
+                        raise HTTPException(409, "Quantidade insuficiente de unidades do premio")
+                rifa = RifaModel(
+                    **data.model_dump(exclude={"id_vendedor", "premiacoes"}),
+                    id_vendedor=owner, codigo="R-" + uuid4().hex[:12].upper(),
+                    status="RASCUNHO", usr_inclusao=actor.id, usr_modificacao=actor.id,
+                )
+                db.add(rifa)
+                db.flush()
+                for item in data.premiacoes:
+                    db.add(RifaPremioModel(
+                        id_rifa=rifa.id, posicao=item.posicao,
+                        id_premio=item.id_premio, quantidade_reservada=0,
+                        usr_inclusao=actor.id, usr_modificacao=actor.id,
+                    ))
+                # A reserva sera feita no publish, nao no rascunho.
+            else:
+                # Compatibilidade com cadastros historicos de uma premiacao.
+                prize = db.query(PremioModel).filter(
+                    PremioModel.id == data.id_premio, PremioModel.fl_delete == "F",
+                ).with_for_update().first()
+                if not prize or prize.id_vendedor != owner:
+                    raise HTTPException(404, "Premio nao encontrado para vendedor")
+                if prize.status != "DISPONIVEL" or RifaData.prize_is_linked(db, prize.id) or prize.quantidade_reservada_rifas:
+                    raise HTTPException(409, "Premio ja vinculado a uma rifa")
+                rifa = RifaModel(
+                    **data.model_dump(exclude={"id_vendedor", "premiacoes"}),
+                    id_vendedor=owner, codigo="R-" + uuid4().hex[:12].upper(),
+                    status="RASCUNHO", usr_inclusao=actor.id, usr_modificacao=actor.id,
+                )
+                prize.status = "VINCULADO"
+                prize.dt_modificacao = utc_now()
+                prize.usr_modificacao = actor.id
+                db.add(rifa)
+                db.flush()
+                db.add(RifaPremioModel(
+                    id_rifa=rifa.id, posicao=1, id_premio=data.id_premio,
+                    quantidade_reservada=0, usr_inclusao=actor.id, usr_modificacao=actor.id,
+                ))
             db.commit()
             db.refresh(rifa)
             return rifa
@@ -88,6 +131,12 @@ class RifaService:
             rifa = RifaService._get(db, id, actor, write=True)
             RifaService._manage(actor, rifa)
             patch = data.model_dump(exclude_unset=True, exclude_none=True)
+            if rifa.id_extracao and "quantidade_bilhetes" in patch and patch["quantidade_bilhetes"] not in (10, 20, 25, 100, 1000, 10000):
+                raise HTTPException(409, "Quantidade de bilhetes nao permitida")
+            if rifa.id_extracao and "data_encerramento" in patch:
+                extracao = db.query(ExtracaoModel).filter(ExtracaoModel.id == rifa.id_extracao).first()
+                if not extracao or patch["data_encerramento"] > extracao.data_extracao:
+                    raise HTTPException(409, "Prazo comercial posterior ao horario da extracao")
             if "quantidade_bilhetes" in patch and rifa.status != "RASCUNHO":
                 raise HTTPException(409, "Quantidade de bilhetes imutavel apos publicacao")
             if "valor_bilhete" in patch and rifa.primeira_venda_em is not None:
@@ -122,16 +171,67 @@ class RifaService:
                 raise HTTPException(409, "Informe data de encerramento futura")
             if rifa.data_inicio and rifa.data_inicio >= rifa.data_encerramento:
                 raise HTTPException(409, "Inicio deve ser anterior ao encerramento")
-            prize = db.query(PremioModel).filter(
-                PremioModel.id == rifa.id_premio, PremioModel.fl_delete == "F",
-            ).with_for_update().first()
-            if not prize or prize.id_vendedor != rifa.id_vendedor or prize.status != "VINCULADO":
-                raise HTTPException(409, "Premio indisponivel")
+            if rifa.id_extracao:
+                extracao = db.query(ExtracaoModel).filter(
+                    ExtracaoModel.id == rifa.id_extracao,
+                    ExtracaoModel.fl_delete == "F",
+                    ExtracaoModel.status == "PROGRAMADA",
+                ).first()
+                if not extracao or extracao.data_extracao <= now:
+                    raise HTTPException(409, "Extracao deve ser futura e programada")
+                if rifa.data_encerramento > extracao.data_extracao:
+                    raise HTTPException(409, "Prazo comercial posterior ao horario da extracao")
+                positions = db.query(RifaPremioModel).filter(
+                    RifaPremioModel.id_rifa == rifa.id, RifaPremioModel.fl_delete == "F",
+                ).order_by(RifaPremioModel.posicao).with_for_update().all()
+                if [p.posicao for p in positions] != list(range(1, rifa.quantidade_premiacoes + 1)):
+                    raise HTTPException(409, "Configuracao de premiacoes incompleta")
+                ids = sorted(set(p.id_premio for p in positions))
+                premios = db.query(PremioModel).filter(
+                    PremioModel.id.in_(ids), PremioModel.fl_delete == "F",
+                ).order_by(PremioModel.id).with_for_update().all()
+                if len(premios) != len(ids):
+                    raise HTTPException(409, "Premio indisponivel")
+                by_id = {p.id: p for p in premios}
+                for position in positions:
+                    premio = by_id[position.id_premio]
+                    if premio.id_vendedor != rifa.id_vendedor or premio.status == "UTILIZADO":
+                        raise HTTPException(409, "Premio indisponivel para vendedor")
+                    if RifaData.legacy_prize_is_linked(db, premio.id):
+                        raise HTTPException(409, "Premio vinculado a rifa legada")
+                for premio in premios:
+                    requested = sum(p.id_premio == premio.id for p in positions)
+                    if premio.quantidade - premio.quantidade_reservada_rifas < requested:
+                        raise HTTPException(409, "Estoque insuficiente para reservar premios")
+                    premio.quantidade_reservada_rifas += requested
+                    if premio.quantidade_reservada_rifas == premio.quantidade:
+                        premio.status = "VINCULADO"
+                    premio.dt_modificacao = now
+                    premio.usr_modificacao = actor.id
+                for position in positions:
+                    position.quantidade_reservada = 1
+                    position.dt_modificacao = now
+                    position.usr_modificacao = actor.id
+            else:
+                prize = db.query(PremioModel).filter(
+                    PremioModel.id == rifa.id_premio, PremioModel.fl_delete == "F",
+                ).with_for_update().first()
+                if not prize or prize.id_vendedor != rifa.id_vendedor or prize.status != "VINCULADO":
+                    raise HTTPException(409, "Premio indisponivel")
+                pos = db.query(RifaPremioModel).filter(
+                    RifaPremioModel.id_rifa == rifa.id,
+                    RifaPremioModel.posicao == 1, RifaPremioModel.fl_delete == "F",
+                ).first()
+                if pos and pos.quantidade_reservada == 0:
+                    pos.quantidade_reservada = 1
+                    prize.quantidade_reservada_rifas += 1
             db.add_all(BilheteModel(
                 id_rifa=rifa.id, numero=n, status="DISPONIVEL",
                 usr_inclusao=actor.id, usr_modificacao=actor.id,
             ) for n in range(1, rifa.quantidade_bilhetes + 1))
             rifa.status = "ATIVA"
+            if rifa.id_extracao:
+                rifa.apuracao_status = "AGUARDANDO_CORTE"
             rifa.data_publicacao = now
             rifa.dt_modificacao = now
             rifa.usr_modificacao = actor.id
@@ -151,6 +251,10 @@ class RifaService:
             new = data.nova_data_encerramento
             if rifa.status != "ATIVA" or not rifa.data_encerramento:
                 raise HTTPException(409, "Somente rifa ativa pode ser prorrogada")
+            if rifa.id_extracao:
+                extracao = db.query(ExtracaoModel).filter(ExtracaoModel.id == rifa.id_extracao).first()
+                if not extracao or new > extracao.data_extracao:
+                    raise HTTPException(409, "Prorrogacao ultrapassa a extracao; aguarde reprogramacao")
             if new <= now or new <= rifa.data_encerramento:
                 raise HTTPException(409, "Nova data deve ser futura e posterior a data atual")
             db.add(RifaProrrogacaoModel(
@@ -178,17 +282,41 @@ class RifaService:
         try:
             rifa = RifaService._get(db, id, actor, write=True)
             RifaService._manage(actor, rifa)
+            if rifa.apuracao_status == "AGUARDANDO_RESULTADO":
+                raise HTTPException(409, "Rifa aguardando apuracao nao pode ser excluida")
             if rifa.primeira_venda_em is not None and not RifaService._is_admin(actor):
                 raise HTTPException(403, "Somente administrador pode excluir rifa com vendas")
             # Trava permanente mesmo se uma venda fosse posteriormente revertida.
             now = utc_now()
-            prize = db.query(PremioModel).filter(
-                PremioModel.id == rifa.id_premio,
-            ).with_for_update().first()
-            if rifa.primeira_venda_em is None and prize and prize.status == "VINCULADO":
-                prize.status = "DISPONIVEL"
-                prize.dt_modificacao = now
-                prize.usr_modificacao = actor.id
+            positions = db.query(RifaPremioModel).filter(
+                RifaPremioModel.id_rifa == rifa.id, RifaPremioModel.fl_delete == "F",
+            ).order_by(RifaPremioModel.id_premio, RifaPremioModel.posicao).with_for_update().all()
+            ids = sorted(set(p.id_premio for p in positions))
+            prizes = db.query(PremioModel).filter(
+                PremioModel.id.in_(ids),
+            ).order_by(PremioModel.id).with_for_update().all() if ids else []
+            by_id = {p.id: p for p in prizes}
+            if rifa.primeira_venda_em is None:
+                for position in positions:
+                    prize = by_id.get(position.id_premio)
+                    if position.quantidade_reservada and prize:
+                        prize.quantidade_reservada_rifas -= 1
+                        position.quantidade_reservada = 0
+                        if prize.status == "VINCULADO" and prize.quantidade_reservada_rifas < prize.quantidade:
+                            prize.status = "DISPONIVEL"
+                        prize.dt_modificacao = now
+                        prize.usr_modificacao = actor.id
+                if not rifa.id_extracao:
+                    # O legado vinculava a unidade ja na criacao do rascunho.
+                    prize = by_id.get(rifa.id_premio)
+                    if prize and prize.status == "VINCULADO":
+                        prize.status = "DISPONIVEL"
+            for position in positions:
+                position.fl_delete = "T"
+                position.dt_delete = now
+                position.usr_delete = actor.id
+                position.dt_modificacao = now
+                position.usr_modificacao = actor.id
             # Cancela reservas pendentes sem perder seu historico de numeros.
             active_reservations = db.query(ReservaModel).filter(
                 ReservaModel.id_rifa == rifa.id,

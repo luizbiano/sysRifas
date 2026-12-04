@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -7,7 +7,7 @@ from app.schema.auth_schema import UsuarioLogado
 from app.schema.pagination_schema import Page, page_response
 from app.schema.rifa_schema import (
     BilheteAdminResponse, BilheteResponse, BilheteSelecao, ProrrogacaoCreate,
-    ReservaResponse, RifaCreate, RifaIndicadores, RifaResponse, RifaUpdate,
+    ReservaResponse, RifaCreate, RifaIndicadores, RifaResponse, RifaUpdate, RifaPremioResponse,
     VendaManualCreate,
 )
 from app.service.rifa_service import RifaService
@@ -41,6 +41,10 @@ def create(
     db: Session = Depends(get_db),
     actor: UsuarioLogado = Depends(require_active_session),
 ):
+    # Novos cadastros sempre exigem extracao futura e posicoes de premiacao.
+    # Compatibilidade de modelos sem extracao fica restrita a registros legados.
+    if dados.id_extracao is None:
+        raise HTTPException(422, "Informe uma extracao futura e os premios por posicao")
     return RifaService.create(db, actor, dados)
 
 
@@ -107,6 +111,19 @@ def delete(
     actor: UsuarioLogado = Depends(require_active_session),
 ):
     RifaService.delete(db, actor, id)
+
+
+@router.get("/{id}/premiacoes", response_model=list[RifaPremioResponse])
+def listar_premiacoes(
+    id: str,
+    db: Session = Depends(get_db),
+    actor: UsuarioLogado = Depends(require_active_session),
+):
+    from app.model.resultado_model import RifaPremioModel
+    RifaService.get(db, actor, id)
+    return db.query(RifaPremioModel).filter(
+        RifaPremioModel.id_rifa == id, RifaPremioModel.fl_delete == "F",
+    ).order_by(RifaPremioModel.posicao).all()
 
 
 @router.get("/{id}/indicadores", response_model=RifaIndicadores)

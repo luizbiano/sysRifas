@@ -13,6 +13,8 @@ class RifaModel(Base, AuditModel):
         CheckConstraint("quantidade_bilhetes > 0", name="ck_rifa_quantidade"),
         CheckConstraint("valor_bilhete > 0", name="ck_rifa_valor"),
         CheckConstraint("reserva_minutos > 0", name="ck_rifa_reserva_minutos"),
+        CheckConstraint("quantidade_premiacoes BETWEEN 1 AND 5", name="ck_rifa_quantidade_premiacoes"),
+        CheckConstraint("apuracao_status IS NULL OR apuracao_status IN (\'AGUARDANDO_CORTE\',\'AGUARDANDO_RESULTADO\',\'AGUARDANDO_CALENDARIO\')", name="ck_rifa_apuracao_status"),
         CheckConstraint("status IN ('RASCUNHO','ATIVA','ENCERRADA','FINALIZADA')", name="ck_rifa_status"),
     )
 
@@ -30,6 +32,9 @@ class RifaModel(Base, AuditModel):
     data_publicacao = Column(DateTime, nullable=True)
     primeira_venda_em = Column(DateTime, nullable=True)
     reserva_minutos = Column(Integer, nullable=False, default=15)
+    id_extracao = Column(String(36), ForeignKey('extracao.id'), nullable=True, index=True)
+    quantidade_premiacoes = Column(Integer, nullable=False, default=1)
+    apuracao_status = Column(String(32), nullable=True)
 
 
 class ReservaModel(Base, AuditModel):

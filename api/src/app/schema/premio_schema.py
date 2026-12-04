@@ -30,6 +30,7 @@ class PremioResponse(BaseModel):
     descricao: str | None
     valor_estimado: Decimal | None
     quantidade: int
+    quantidade_reservada_rifas: int = 0
     status: str
     dt_inclusao: datetime
     usr_inclusao: str

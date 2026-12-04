@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 def naive_utc(value):
@@ -9,6 +9,17 @@ def naive_utc(value):
         from datetime import timezone
         return value.astimezone(timezone.utc).replace(tzinfo=None)
     return value
+
+
+class RifaPremioInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    posicao: int = Field(ge=1, le=5)
+    id_premio: str = Field(min_length=36, max_length=36)
+
+
+class RifaPremioResponse(RifaPremioInput):
+    model_config = ConfigDict(from_attributes=True)
+    quantidade_reservada: int
 
 
 class RifaCreate(BaseModel):
@@ -22,6 +33,26 @@ class RifaCreate(BaseModel):
     data_inicio: datetime | None = None
     data_encerramento: datetime | None = None
     reserva_minutos: int = Field(default=15, ge=1, le=1440)
+    id_extracao: str | None = Field(default=None, min_length=36, max_length=36)
+    quantidade_premiacoes: int = Field(default=1, ge=1, le=5)
+    premiacoes: list[RifaPremioInput] | None = None
+
+    @model_validator(mode="after")
+    def validar_premiacoes(self):
+        # Rifas legadas permanecem validas; novos cadastros com extracao
+        # obedecem estritamente as regras da Sprint 01.
+        if self.id_extracao is not None:
+            if self.quantidade_bilhetes not in (10, 20, 25, 100, 1000, 10000):
+                raise ValueError("Quantidade de bilhetes invalida para rifa com extracao")
+            if not self.premiacoes or len(self.premiacoes) != self.quantidade_premiacoes:
+                raise ValueError("Informe uma premiacao por posicao")
+            if sorted(item.posicao for item in self.premiacoes) != list(range(1, self.quantidade_premiacoes + 1)):
+                raise ValueError("Posicoes de premiacao devem ser consecutivas de 1 ate N")
+            if self.premiacoes[0].id_premio != self.id_premio:
+                raise ValueError("id_premio deve coincidir com a primeira premiacao")
+        elif self.premiacoes is not None or self.quantidade_premiacoes != 1:
+            raise ValueError("Informe a extracao para cadastrar varias premiacoes")
+        return self
 
     _dates = field_validator("data_inicio", "data_encerramento")(naive_utc)
 
@@ -61,6 +92,9 @@ class RifaResponse(BaseModel):
     data_publicacao: datetime | None
     primeira_venda_em: datetime | None
     reserva_minutos: int
+    id_extracao: str | None = None
+    quantidade_premiacoes: int = 1
+    apuracao_status: str | None = None
     dt_inclusao: datetime
     usr_inclusao: str
 

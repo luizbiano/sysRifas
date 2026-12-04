@@ -1,5 +1,9 @@
 import os
 
+# Lista de origens HTTPS autorizadas para o frontend público.
+# Exemplo: https://sysrifas-web.onrender.com (sem barra final)
+CORS_ORIGINS = [origin.strip().rstrip('/') for origin in os.getenv('CORS_ORIGINS', '').split(',') if origin.strip()]
+
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@db:5432/sysrifas")
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "")
 JWT_ALGORITHM = "HS256"
