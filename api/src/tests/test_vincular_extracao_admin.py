@@ -78,12 +78,37 @@ def test_nao_permite_pular_a_proxima_ocorrencia(db):
     assert ResultadoService.vincular_proxima_extracao(db, ADMIN, rifa.id, primeira_proxima.id).id_extracao == primeira_proxima.id
 
 
-def test_nao_permite_outra_modalidade(db):
+def test_permite_proxima_extracao_de_outra_modalidade(db):
     rifa, antiga = _setup_pendente(db)
-    outra = _proxima(db, antiga, modalidade="PPT" if antiga.modalidade != "PPT" else "PT")
+    proxima = _proxima(db, antiga, modalidade="PTV" if antiga.modalidade != "PTV" else "PTN")
+    prazo = rifa.data_encerramento
+    vinculada = ResultadoService.vincular_proxima_extracao(db, ADMIN, rifa.id, proxima.id)
+    assert vinculada.id_extracao == proxima.id
+    assert vinculada.apuracao_status == "AGUARDANDO_CORTE"
+    assert vinculada.data_encerramento == prazo
+    evento = db.query(RifaExtracaoHistoricoModel).filter_by(id_rifa=rifa.id).one()
+    assert evento.id_extracao_anterior == antiga.id
+    assert evento.id_extracao_nova == proxima.id
+
+
+def test_escolhe_mais_proxima_mesmo_quando_modalidade_diferente(db):
+    rifa, antiga = _setup_pendente(db)
+    primeiro = ExtracaoModel(
+        modalidade="PTV", data_extracao=antiga.data_extracao + timedelta(hours=1),
+        timezone="America/Sao_Paulo", status="PROGRAMADA",
+        usr_inclusao=ADMIN.id, usr_modificacao=ADMIN.id,
+    )
+    segundo = ExtracaoModel(
+        modalidade=antiga.modalidade, data_extracao=antiga.data_extracao + timedelta(days=1),
+        timezone="America/Sao_Paulo", status="PROGRAMADA",
+        usr_inclusao=ADMIN.id, usr_modificacao=ADMIN.id,
+    )
+    db.add_all([primeiro, segundo]); db.commit()
     with pytest.raises(HTTPException) as err:
-        ResultadoService.vincular_proxima_extracao(db, ADMIN, rifa.id, outra.id)
+        ResultadoService.vincular_proxima_extracao(db, ADMIN, rifa.id, segundo.id)
     assert err.value.status_code == 409
+    vinculada = ResultadoService.vincular_proxima_extracao(db, ADMIN, rifa.id, primeiro.id)
+    assert vinculada.id_extracao == primeiro.id
 
 
 def test_nao_permite_rifa_antes_de_aguardar_calendario(db):
