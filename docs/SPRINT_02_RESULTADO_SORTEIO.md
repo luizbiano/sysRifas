@@ -9,7 +9,7 @@
 - Fórmula determinística da milhar para 10, 20, 25, 100, 1.000 e 10.000 bilhetes; valores terminados em zero mapeiam ao último bilhete/grupo.
 - Apuração independente de até cinco posições, preservando repetições do bilhete vencedor.
 - Controle transacional do horário de corte da extração, usando vendas confirmadas **antes** da data/hora UTC prevista.
-- Reprogramação automática para a próxima extração programada da **mesma modalidade** com data futura em relação ao momento do processamento; histórico auditável por ocorrência.
+- Reprogramação automática para o próximo sorteio programado, **independentemente da modalidade** com data futura em relação ao momento do processamento; histórico auditável por ocorrência.
 - Quando não há próxima ocorrência cadastrada, situação `AGUARDANDO_CALENDARIO`, sem inventar datas e sem perda da referência original. O próximo ciclo conclui a reprogramação quando existir opção elegível.
 - Rifa totalmente vendida no corte: `AGUARDANDO_RESULTADO`, sem alterar sua extração mesmo se a fonte atrasar.
 - Extração cancelada: reprogramação mesmo que a Rifa esteja totalmente vendida, desde que haja próxima ocorrência cadastrada.
@@ -59,7 +59,7 @@ python -m app.jobs.resultado_worker --once
 | H09 | Calcular a correspondência das milhares nas seis quantidades de bilhetes, inclusive zeros | **Aprovado — conferência manual das seis quantidades (milhar 2959)** |
 | H10 | Uma mesma milhar/intervalo resultar no mesmo bilhete em duas posições | **Aprovado — bilhete 6 contemplado na 2ª e 4ª posições (teste manual)** |
 | H11 | Rifa totalmente vendida antes do corte aguardar o resultado sem reprogramação | **Aprovado — R-F7EB8063A095 ENCERRADA / AGUARDANDO_RESULTADO, extração PT 14h preservada** |
-| H12 | Rifa com bilhetes disponíveis após o corte mudar para próxima extração da mesma modalidade | Aguardando homologação |
+| H12 | Rifa com bilhetes pendentes após o corte mudar para o próximo sorteio disponível (inclusive outra modalidade) | Aguardando homologação |
 | H13 | Reprogramar novamente após nova extração não elegível, sem limite e com histórico | Aguardando homologação |
 | H14 | Falta de próxima extração resultar em `AGUARDANDO_CALENDARIO` até o cadastro da próxima | Aguardando homologação |
 | H15 | Admin simular cinco milhares depois do corte em Rifa elegível e receber posições acumulativas, sem publicação real | **Aprovado — simulação Admin: milhar 1695 → bilhete 5, comprador 002, sem publicação oficial** |
@@ -93,7 +93,7 @@ Migração incremental: **`0008_resultado_manual`**, preservando dados anteriore
 
 - Os cards de Rifas e a tela de detalhes agora exibem **modalidade, data e hora (Brasília)** da extração vinculada, além do estado legível de apuração.
 - Uma consulta autenticada em lote `GET /api/v1/extracao/referencias?ids=...` recupera também extrações passadas, com acesso restrito às Rifas visíveis por perfil. O catálogo normal `GET /extracao/` segue voltado a extrações futuras.
-- Em `AGUARDANDO_CALENDARIO`, a extração apresentada é explicitamente identificada como **última extração**, sem inventar próxima data. A mensagem orienta a cadastrar uma ocorrência futura da mesma modalidade e reprocessar os cortes.
+- Em `AGUARDANDO_CALENDARIO`, a extração apresentada é explicitamente identificada como **última extração**, sem inventar próxima data. A mensagem orienta a cadastrar o próximo sorteio futuro (de qualquer modalidade) ou vincular manualmente a Rifa.
 - Em `AGUARDANDO_RESULTADO`, a Rifa encerrada aparece elegível sem confundir vencimento comercial com pendência de resultado.
 - A lista e o detalhe são recarregados a cada 30 segundos enquanto a aba está visível, ao ganhar foco e ao clicar em **Atualizar**, refletindo as alterações do worker.
 
@@ -130,7 +130,7 @@ bilhete contemplado e comprador. A escolha não afirma que a amostra pertence
 
 **Requisito solicitado em homologação:** permitir ao Admin escolher e confirmar a nova extração diretamente na Central de apuração, em vez de depender do botão global de processamento de cortes.
 
-Fluxo: selecionar a Rifa `R-A4A4DFB14394` com `AGUARDANDO_CALENDARIO` → cadastrar uma futura extração `PT` (caso não exista) → selecionar em **Vincular Rifa à próxima extração** → confirmar → verificar `AGUARDANDO_CORTE`, novo `id_extracao` e histórico. Depois, prorrogar separadamente o prazo comercial e concluir os bilhetes pendentes antes do novo corte.
+Fluxo: selecionar a Rifa `R-A4A4DFB14394` com `AGUARDANDO_CALENDARIO` → cadastrar a próxima extração futura, como `PTV` ou `PTN`, caso não exista → selecionar em **Vincular Rifa à próxima extração** → confirmar → verificar `AGUARDANDO_CORTE`, novo `id_extracao` e histórico. Depois, prorrogar separadamente o prazo comercial e concluir os bilhetes pendentes antes do novo corte.
 
 **Endpoint:** `POST /api/v1/resultado/rifa/{rifa_id}/vincular-extracao`
 
@@ -138,14 +138,14 @@ Fluxo: selecionar a Rifa `R-A4A4DFB14394` com `AGUARDANDO_CALENDARIO` → cadast
 {"id_extracao": "<UUID da próxima extração>"}
 ```
 
-Somente Administrador, somente Rifa ativa em `AGUARDANDO_CALENDARIO`, somente a próxima extração **cronológica, programada, futura e da mesma modalidade**; nenhuma troca de modalidade ou salto para extrações posteriores. Operação transacional com bloqueio da Rifa, atualização do evento anterior do histórico (sem duplicação) e preservação do encerramento comercial. Duplicação ou estado inválido: HTTP 409; perfil não autorizado: HTTP 403. O botão **Processar cortes** continua disponível para operação automática global, mas não é necessário para esta vinculação manual.
+Somente Administrador, somente Rifa ativa em `AGUARDANDO_CALENDARIO`, somente a próxima extração **cronológica, programada e futura, de qualquer modalidade**; a troca entre modalidades é permitida, mas saltar uma extração anterior cadastrada não é. Operação transacional com bloqueio da Rifa, atualização do evento anterior do histórico (sem duplicação) e preservação do encerramento comercial. Duplicação ou estado inválido: HTTP 409; perfil não autorizado: HTTP 403. O botão **Processar cortes** continua disponível para operação automática global, mas não é necessário para esta vinculação manual.
 
 ## Operação exclusivamente pela interface — Central de apuração
 
 Incluída no frontend a tela **Administração → Modelo de dados → Central de apuração** para Admin, reunindo:
 
 1. Selecionar a Rifa e acompanhar indicadores e situação comercial/de apuração.
-2. Cadastrar uma próxima extração (mesma modalidade) diretamente no formulário e usar **Processar cortes** para executar o endpoint administrativo sem terminal.
+2. Cadastrar a próxima extração (qualquer modalidade) diretamente no formulário e usar **Processar cortes** para executar o endpoint administrativo sem terminal.
 3. Se a Rifa foi reprogramada (`AGUARDANDO_CORTE` com extração futura), prorrogar o prazo de vendas por formulário, com justificativa e data até a próxima extração. O prazo **não é alterado automaticamente**.
 4. Após o horário de corte, registrar **cinco milhares de TESTE** vinculadas à extração e executar **Simular apuração** quando a Rifa estiver `AGUARDANDO_RESULTADO`. Resultado já registrado é exibido sem permitir duplicação.
 5. Apresentar as posições, os números contemplados e os compradores da simulação já salva.
@@ -153,6 +153,17 @@ Incluída no frontend a tela **Administração → Modelo de dados → Central d
 **Regra preservada:** a Rifa `R-A4A4DFB14394` (`teste 2`) tinha 5 bilhetes vendidos de 10 na extração PT das 14h; logo, ela não pode ser contemplada pela extração anterior. Seu estado `AGUARDANDO_CALENDARIO` está correto. O operador deve cadastrar a próxima extração, processar a reprogramação, prorrogar explicitamente o encerramento comercial e garantir que todos os bilhetes sejam vendidos até o novo corte. Só então, após executar o corte e cadastrar as milhares, a opção de simulação será habilitada.
 
 **Limite:** toda apuração continua sendo de **homologação**. Não há resultado oficial, consulta a fontes independentes, notificação ou entrega de prêmio. O usuário não precisa executar comandos no backend para essas operações administrativas, mas precisa atualizar o frontend na branch de feature para receber a nova tela.
+
+
+## Regra revisada — sequência cronológica entre modalidades (04/12/2026)
+
+O usuário esclareceu que `PPT`, `PTM`, `PT`, `PTV`, `PTN` e `COR` representam diferentes horários da sequência diária, e não modalidades fixas que precisem permanecer iguais. **Esta decisão substitui expressamente a regra anterior de reprogramar somente na mesma modalidade.**
+
+- Ordenar todas as extrações cadastradas `PROGRAMADA` por `data_extracao`, independentemente da modalidade; selecionar a primeira que ainda esteja no futuro e após a referência anterior.
+- Exemplo: uma Rifa pendente em `PT` passa para `PTV`; se ainda não vender todos os bilhetes no corte de `PTV`, passa para `PTN`; depois para `COR`; e depois para o primeiro horário futuro cadastrado.
+- Horários informados pelo usuário são **aproximações de publicação dos resultados**, não uma autorização para criar extrações automaticamente: PPT ~09h20–09h30; PTM ~11h20–11h30; PT ~14h20–14h30; PTV ~16h20–16h30; PTN ~18h20–18h30 (sábado às vezes ~19h30–19h50, podendo não ocorrer em alguns dias); COR ~21h30. O motor usa **a data/hora programada cadastrada** em cada extração, que também define o corte comercial; não inventa ocorrências.
+- A regra vale tanto para o worker automático quanto para o vínculo explícito do Admin. Histórico permanece completo e sem duplicações. A prorrogação comercial exige ação separada; nunca é feita silenciosamente.
+- **Validação:** testes de transição PT→PTV e PTV→PTN, seleção cronológica sobre modalidade, proibição de pular a próxima extração, permissões e idempotência.
 
 ## Comandos para atualização
 
