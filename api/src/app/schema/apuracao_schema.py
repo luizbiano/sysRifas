@@ -2,6 +2,11 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+class VincularExtracaoCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id_extracao: str = Field(min_length=36, max_length=36)
+
+
 class SimulacaoCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     milhares: list[str] = Field(min_length=5, max_length=5)
