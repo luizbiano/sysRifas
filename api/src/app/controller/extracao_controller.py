@@ -25,6 +25,18 @@ def listar(
     ).order_by(ExtracaoModel.data_extracao, ExtracaoModel.modalidade).limit(200).all()
 
 
+@router.get("/admin", response_model=list[ExtracaoResponse])
+def listar_admin(
+    db: Session = Depends(get_db),
+    actor: UsuarioLogado = Depends(require_active_session),
+):
+    if actor.id_perfil != SeedConstants.ADMIN.PERFIL_ID:
+        raise HTTPException(403, "Somente administrador pode consultar historico de extracoes")
+    return db.query(ExtracaoModel).filter(
+        ExtracaoModel.fl_delete == "F",
+    ).order_by(ExtracaoModel.data_extracao.desc(), ExtracaoModel.modalidade).limit(500).all()
+
+
 @router.post("/", response_model=ExtracaoResponse, status_code=201)
 def criar(
     dados: ExtracaoCreate,
