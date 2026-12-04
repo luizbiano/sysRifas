@@ -30,7 +30,6 @@ class ResultadoService:
     @staticmethod
     def _prox_extracao(db, anterior, now):
         return db.query(ExtracaoModel).filter(
-            ExtracaoModel.modalidade == anterior.modalidade,
             ExtracaoModel.fl_delete == "F",
             ExtracaoModel.status == "PROGRAMADA",
             ExtracaoModel.data_extracao > now,
@@ -39,11 +38,10 @@ class ResultadoService:
 
     @staticmethod
     def vincular_proxima_extracao(db, actor, id_rifa, id_extracao):
-        """Vincula explicitamente a proxima ocorrencia, apos o corte sem premio.
+        """Vincula a proxima extracao cronologica, inclusive de outra modalidade.
 
-        Nao muda prazo de venda e nao permite escolher uma modalidade ou
-        ocorrencia posterior arbitraria. Historico ja aberto recebe a
-        extracao nova sem duplicar o evento.
+        Nao muda prazo de venda nem permite pular uma extracao futura.
+        Historico ja aberto recebe a extracao nova sem duplicar o evento.
         """
         from app.core.constants import SeedConstants
         if actor.id_perfil != SeedConstants.ADMIN.PERFIL_ID:
@@ -66,9 +64,9 @@ class ResultadoService:
             now = utc_now()
             proxima = ResultadoService._prox_extracao(db, anterior, now)
             if proxima is None:
-                raise HTTPException(409, "Nao existe proxima extracao futura da mesma modalidade")
+                raise HTTPException(409, "Nao existe proxima extracao futura programada")
             if proxima.id != id_extracao:
-                raise HTTPException(409, "Escolha a proxima extracao cronologica da mesma modalidade")
+                raise HTTPException(409, "Escolha a proxima extracao cronologica disponivel (qualquer modalidade)")
             evento = db.query(RifaExtracaoHistoricoModel).filter(
                 RifaExtracaoHistoricoModel.id_rifa == rifa.id,
                 RifaExtracaoHistoricoModel.id_extracao_anterior == anterior.id,
