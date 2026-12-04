@@ -1,7 +1,7 @@
 from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
-from app.core.config import DATABASE_URL
+from app.core.database import normalized_database_url
 from app.core.database import Base
 from app.model.perfil_model import PerfilModel  # noqa: F401
 from app.model.usuario_model import UsuarioModel  # noqa: F401
@@ -16,13 +16,13 @@ from app.model.apuracao_model import ApuracaoSimuladaModel, ApuracaoSimuladaPosi
 from app.model.resultado_digitado_model import ResultadoDigitadoModel  # noqa: F401
 
 config = context.config
-config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
+config.set_main_option("sqlalchemy.url", normalized_database_url.replace("%", "%%"))
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 target_metadata = Base.metadata
 
 def run_migrations_offline():
-    context.configure(url=DATABASE_URL, target_metadata=target_metadata, literal_binds=True, dialect_opts={"paramstyle": "named"})
+    context.configure(url=normalized_database_url, target_metadata=target_metadata, literal_binds=True, dialect_opts={"paramstyle": "named"})
     with context.begin_transaction():
         context.run_migrations()
 
