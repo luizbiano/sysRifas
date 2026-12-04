@@ -161,3 +161,54 @@ def test_cancelamento_reprograma_mesmo_se_vendida(db):
     db.refresh(r)
     assert r.id_extracao == second.id
     assert r.status == "ENCERRADA"
+
+
+def test_cancelamento_posterior_ao_corte_reprograma(db):
+    p = prize(db)
+    r = novo(db, [p.id], quantidade=10)
+    original = db.get(ExtracaoModel, r.id_extracao)
+    proxima = ExtracaoModel(
+        modalidade=original.modalidade,
+        data_extracao=original.data_extracao + timedelta(days=1),
+        timezone="America/Sao_Paulo", status="PROGRAMADA",
+        usr_inclusao="001", usr_modificacao="001",
+    )
+    db.add(proxima)
+    db.commit()
+    RifaService.publish(db, SELLER, r.id)
+    RifaService.sell_manual(db, SELLER, r.id, VendaManualCreate(
+        numeros=list(range(1, 11)), id_comprador=BUYER.id, recebimento_confirmado=True,
+    ))
+    instante = original.data_extracao + timedelta(minutes=1)
+    assert ResultadoService.processar_cortes(db, now=instante)["elegiveis"] == 1
+    db.refresh(r)
+    assert r.apuracao_status == "AGUARDANDO_RESULTADO"
+    original.status = "CANCELADA"
+    db.commit()
+    result = ResultadoService.processar_cortes(db, now=instante)
+    db.refresh(r)
+    assert result["reprogramadas"] == 1
+    assert r.id_extracao == proxima.id
+    assert r.apuracao_status == "AGUARDANDO_CORTE"
+    assert ResultadoService.processar_cortes(db, now=instante)["reprogramadas"] == 0
+
+
+def test_reprogramacao_consecutiva_sem_limite(db):
+    p = prize(db)
+    r = novo(db, [p.id])
+    first = db.get(ExtracaoModel, r.id_extracao)
+    second = ExtracaoModel(
+        modalidade=first.modalidade, data_extracao=first.data_extracao + timedelta(days=1),
+        timezone="America/Sao_Paulo", status="PROGRAMADA", usr_inclusao="001", usr_modificacao="001",
+    )
+    third = ExtracaoModel(
+        modalidade=first.modalidade, data_extracao=first.data_extracao + timedelta(days=2),
+        timezone="America/Sao_Paulo", status="PROGRAMADA", usr_inclusao="001", usr_modificacao="001",
+    )
+    db.add_all([second, third]); db.commit()
+    RifaService.publish(db, SELLER, r.id)
+    assert ResultadoService.processar_cortes(db, now=first.data_extracao + timedelta(minutes=1))["reprogramadas"] == 1
+    assert ResultadoService.processar_cortes(db, now=second.data_extracao + timedelta(minutes=1))["reprogramadas"] == 1
+    db.refresh(r)
+    assert r.id_extracao == third.id
+    assert db.query(RifaExtracaoHistoricoModel).filter_by(id_rifa=r.id).count() == 2
