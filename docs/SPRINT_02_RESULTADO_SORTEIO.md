@@ -126,6 +126,20 @@ PT de 04/12 → conferir as cinco milhares → Simular apuração → verificar
 bilhete contemplado e comprador. A escolha não afirma que a amostra pertence
 à extração das 14h.
 
+## Vinculação explícita de Rifa à próxima extração
+
+**Requisito solicitado em homologação:** permitir ao Admin escolher e confirmar a nova extração diretamente na Central de apuração, em vez de depender do botão global de processamento de cortes.
+
+Fluxo: selecionar a Rifa `R-A4A4DFB14394` com `AGUARDANDO_CALENDARIO` → cadastrar uma futura extração `PT` (caso não exista) → selecionar em **Vincular Rifa à próxima extração** → confirmar → verificar `AGUARDANDO_CORTE`, novo `id_extracao` e histórico. Depois, prorrogar separadamente o prazo comercial e concluir os bilhetes pendentes antes do novo corte.
+
+**Endpoint:** `POST /api/v1/resultado/rifa/{rifa_id}/vincular-extracao`
+
+```json
+{"id_extracao": "<UUID da próxima extração>"}
+```
+
+Somente Administrador, somente Rifa ativa em `AGUARDANDO_CALENDARIO`, somente a próxima extração **cronológica, programada, futura e da mesma modalidade**; nenhuma troca de modalidade ou salto para extrações posteriores. Operação transacional com bloqueio da Rifa, atualização do evento anterior do histórico (sem duplicação) e preservação do encerramento comercial. Duplicação ou estado inválido: HTTP 409; perfil não autorizado: HTTP 403. O botão **Processar cortes** continua disponível para operação automática global, mas não é necessário para esta vinculação manual.
+
 ## Operação exclusivamente pela interface — Central de apuração
 
 Incluída no frontend a tela **Administração → Modelo de dados → Central de apuração** para Admin, reunindo:
