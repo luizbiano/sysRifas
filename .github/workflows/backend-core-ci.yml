@@ -3,6 +3,7 @@ name: Backend API CI
 on:
   push:
     branches:
+      - main
       - feature/backend-core
       - feature/produtos-premios
       - feature/rifas-bilhetes
