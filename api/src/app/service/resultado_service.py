@@ -2,7 +2,7 @@
 import json
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 
 from app.data.base_data import utc_now
 from app.model.apuracao_model import (
@@ -50,10 +50,16 @@ class ResultadoService:
         ).filter(
             RifaModel.fl_delete == "F",
             RifaModel.status.in_(("ATIVA", "ENCERRADA")),
-            RifaModel.apuracao_status.in_(("AGUARDANDO_CORTE", "AGUARDANDO_CALENDARIO")),
-            (ExtracaoModel.data_extracao <= now) |
-            (ExtracaoModel.status == "CANCELADA") |
-            (RifaModel.apuracao_status == "AGUARDANDO_CALENDARIO"),
+            or_(
+                and_(
+                    RifaModel.apuracao_status.in_(("AGUARDANDO_CORTE", "AGUARDANDO_CALENDARIO")),
+                    or_(ExtracaoModel.data_extracao <= now,
+                        ExtracaoModel.status == "CANCELADA",
+                        RifaModel.apuracao_status == "AGUARDANDO_CALENDARIO"),
+                ),
+                and_(RifaModel.apuracao_status == "AGUARDANDO_RESULTADO",
+                     ExtracaoModel.status == "CANCELADA"),
+            ),
         ).order_by(ExtracaoModel.data_extracao, RifaModel.id).limit(max_rifas).all()
         summary = {"avaliadas": 0, "elegiveis": 0, "reprogramadas": 0, "aguardando_calendario": 0}
         for (id_rifa,) in rows:
@@ -61,11 +67,14 @@ class ResultadoService:
                 rifa = db.query(RifaModel).filter(
                     RifaModel.id == id_rifa, RifaModel.fl_delete == "F"
                 ).with_for_update().first()
-                if rifa is None or rifa.apuracao_status not in ("AGUARDANDO_CORTE", "AGUARDANDO_CALENDARIO"):
+                if rifa is None or rifa.apuracao_status not in ("AGUARDANDO_CORTE", "AGUARDANDO_CALENDARIO", "AGUARDANDO_RESULTADO"):
                     db.rollback()
                     continue
                 ext = db.query(ExtracaoModel).filter(ExtracaoModel.id == rifa.id_extracao).first()
                 if not ext:
+                    db.rollback()
+                    continue
+                if ext.status != "CANCELADA" and rifa.apuracao_status == "AGUARDANDO_RESULTADO":
                     db.rollback()
                     continue
                 if ext.status != "CANCELADA" and ext.data_extracao > now and rifa.apuracao_status != "AGUARDANDO_CALENDARIO":
