@@ -1,0 +1,41 @@
+# SysRifas beta: API FastAPI + PostgreSQL isolados do ambiente local.
+# Render -> New -> Blueprint -> conectar este repo/branch main.
+# IMPORTANTE: nao colocar senhas nem tokens neste arquivo.
+databases:
+  - name: sysrifas-beta-db
+    plan: free
+    databaseName: sysrifas
+    user: sysrifas
+    region: ohio
+
+services:
+  - type: web
+    name: sysrifas-beta-api
+    runtime: python
+    plan: free
+    region: ohio
+    rootDir: api/src
+    buildCommand: pip install -r requirements.txt
+    startCommand: "sh -c 'alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}'"
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sysrifas-beta-db
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
+      - key: PYTHON_VERSION
+        value: "3.12.9"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SYS_USER_ADMIN
+        sync: false
+      - key: MAILERSEND_API_KEY
+        sync: false
+      - key: MAILERSEND_FROM_EMAIL
+        sync: false
+      - key: MAILERSEND_FROM_NAME
+        value: SysRifas
