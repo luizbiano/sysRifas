@@ -13,6 +13,8 @@ from app.model.resultado_model import ExtracaoModel, RifaPremioModel  # noqa: F4
 
 from app.model.apuracao_model import ApuracaoSimuladaModel, ApuracaoSimuladaPosicaoModel, RifaExtracaoHistoricoModel  # noqa: F401
 
+from app.model.resultado_digitado_model import ResultadoDigitadoModel  # noqa: F401
+
 config = context.config
 config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 if config.config_file_name is not None:
