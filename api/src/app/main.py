@@ -1,5 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from app.core.config import CORS_ORIGINS
 
 from app.controller.auth_controller import router as auth_router
 from app.controller.perfil_controller import router as perfil_router
@@ -23,6 +25,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="sysRifas API", version="0.1.0", lifespan=lifespan)
+if CORS_ORIGINS:
+    app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials=False,
+                       allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+                       allow_headers=["Authorization", "Content-Type", "Accept"])
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(perfil_router, prefix="/api/v1")
 app.include_router(usuario_router, prefix="/api/v1")
