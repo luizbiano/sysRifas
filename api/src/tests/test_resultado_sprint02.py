@@ -212,3 +212,72 @@ def test_reprogramacao_consecutiva_sem_limite(db):
     db.refresh(r)
     assert r.id_extracao == third.id
     assert db.query(RifaExtracaoHistoricoModel).filter_by(id_rifa=r.id).count() == 2
+
+
+def test_worker_reprograma_para_modalidade_seguinte(db):
+    p = prize(db)
+    r = novo(db, [p.id])
+    original = db.get(ExtracaoModel, r.id_extracao)
+    proxima = ExtracaoModel(
+        modalidade="PTV" if original.modalidade == "PT" else "PTN",
+        data_extracao=original.data_extracao + timedelta(hours=2),
+        timezone="America/Sao_Paulo", status="PROGRAMADA",
+        usr_inclusao="001", usr_modificacao="001",
+    )
+    db.add(proxima)
+    db.commit()
+    RifaService.publish(db, SELLER, r.id)
+    output = ResultadoService.processar_cortes(db, now=original.data_extracao + timedelta(minutes=1))
+    db.refresh(r)
+    assert output["reprogramadas"] == 1
+    assert r.id_extracao == proxima.id
+    assert r.apuracao_status == "AGUARDANDO_CORTE"
+    assert db.query(RifaExtracaoHistoricoModel).filter_by(id_rifa=r.id).one().id_extracao_nova == proxima.id
+
+
+def test_worker_reprograma_em_cadeia_pt_ptv_ptn(db):
+    p = prize(db)
+    r = novo(db, [p.id])
+    original = db.get(ExtracaoModel, r.id_extracao)
+    ptv = ExtracaoModel(
+        modalidade="PTV", data_extracao=original.data_extracao + timedelta(hours=2),
+        timezone="America/Sao_Paulo", status="PROGRAMADA",
+        usr_inclusao="001", usr_modificacao="001",
+    )
+    ptn = ExtracaoModel(
+        modalidade="PTN", data_extracao=original.data_extracao + timedelta(hours=4),
+        timezone="America/Sao_Paulo", status="PROGRAMADA",
+        usr_inclusao="001", usr_modificacao="001",
+    )
+    db.add_all([ptv, ptn]); db.commit()
+    RifaService.publish(db, SELLER, r.id)
+    assert ResultadoService.processar_cortes(db, now=original.data_extracao + timedelta(minutes=1))["reprogramadas"] == 1
+    db.refresh(r)
+    assert r.id_extracao == ptv.id
+    assert ResultadoService.processar_cortes(db, now=ptv.data_extracao + timedelta(minutes=1))["reprogramadas"] == 1
+    db.refresh(r)
+    assert r.id_extracao == ptn.id
+    historico = db.query(RifaExtracaoHistoricoModel).filter_by(id_rifa=r.id).all()
+    assert len(historico) == 2
+    assert {x.id_extracao_anterior for x in historico} == {original.id, ptv.id}
+
+
+def test_worker_prioriza_proximo_horario_mesmo_com_modalidade_diferente(db):
+    p = prize(db)
+    r = novo(db, [p.id])
+    original = db.get(ExtracaoModel, r.id_extracao)
+    prox = ExtracaoModel(
+        modalidade="PTV", data_extracao=original.data_extracao + timedelta(hours=1),
+        timezone="America/Sao_Paulo", status="PROGRAMADA",
+        usr_inclusao="001", usr_modificacao="001",
+    )
+    longe = ExtracaoModel(
+        modalidade=original.modalidade, data_extracao=original.data_extracao + timedelta(days=1),
+        timezone="America/Sao_Paulo", status="PROGRAMADA",
+        usr_inclusao="001", usr_modificacao="001",
+    )
+    db.add_all([prox, longe]); db.commit()
+    RifaService.publish(db, SELLER, r.id)
+    assert ResultadoService.processar_cortes(db, now=original.data_extracao + timedelta(minutes=1))["reprogramadas"] == 1
+    db.refresh(r)
+    assert r.id_extracao == prox.id
