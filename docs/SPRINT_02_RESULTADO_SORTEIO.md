@@ -89,6 +89,21 @@ Criada a tela administrativa **Administração → Modelo de dados → Resultado
 
 Migração incremental: **`0008_resultado_manual`**, preservando dados anteriores.
 
+## Ajuste de visibilidade das extrações na interface
+
+- Os cards de Rifas e a tela de detalhes agora exibem **modalidade, data e hora (Brasília)** da extração vinculada, além do estado legível de apuração.
+- Uma consulta autenticada em lote `GET /api/v1/extracao/referencias?ids=...` recupera também extrações passadas, com acesso restrito às Rifas visíveis por perfil. O catálogo normal `GET /extracao/` segue voltado a extrações futuras.
+- Em `AGUARDANDO_CALENDARIO`, a extração apresentada é explicitamente identificada como **última extração**, sem inventar próxima data. A mensagem orienta a cadastrar uma ocorrência futura da mesma modalidade e reprocessar os cortes.
+- Em `AGUARDANDO_RESULTADO`, a Rifa encerrada aparece elegível sem confundir vencimento comercial com pendência de resultado.
+- A lista e o detalhe são recarregados a cada 30 segundos enquanto a aba está visível, ao ganhar foco e ao clicar em **Atualizar**, refletindo as alterações do worker.
+
+### Registro dos testes de corte de 04/12/2026
+
+Resultado informado pelo usuário: `{'avaliadas': 2, 'elegiveis': 1, 'reprogramadas': 0, 'aguardando_calendario': 1}`.
+
+- **H11**: Rifa `R-F7EB8063A095` exibida com `ENCERRADA`, 10 de 10 vendidos e `AGUARDANDO_RESULTADO` (conferido pela captura de tela do usuário).
+- **H12/H14**: a outra Rifa foi encaminhada a `AGUARDANDO_CALENDARIO`; não houve reprogramação porque o worker não encontrou uma próxima extração futura elegível. A comprovação visual da Rifa H12 e sua futura reprogramação ainda depende de validação após cadastrar nova ocorrência.
+
 ## Comandos para atualização
 
 Backend:
