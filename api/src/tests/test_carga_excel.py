@@ -127,3 +127,60 @@ def test_bulk_extracao_rolls_back_duplicate(db):
         import_rows(db, actor(), "extracao", parsed)
     assert exc.value.status_code == 409
     assert db.query(ExtracaoModel).count() == 0
+
+
+def test_bulk_resultados_is_atomic_when_extraction_repeats(db):
+    from datetime import datetime, timedelta
+    from app.model.resultado_model import ExtracaoModel
+    from app.model.resultado_digitado_model import ResultadoDigitadoModel
+    db.add(PerfilModel(id="001", descricao="Administrador", usr_inclusao="system", usr_modificacao="system"))
+    db.add(UsuarioModel(
+        id="001", nome="Admin", dt_nascimento=date(1990, 1, 1),
+        email="admin@example.org", telefone="11998888888", senha="fake",
+        alterar_senha="F", id_perfil="001",
+        usr_inclusao="system", usr_modificacao="system",
+    ))
+    db.flush()
+    ex = ExtracaoModel(modalidade="PT", data_extracao=datetime.utcnow() - timedelta(days=1),
+                       timezone="America/Sao_Paulo", status="PROGRAMADA",
+                       usr_inclusao="001", usr_modificacao="001")
+    db.add(ex)
+    db.commit()
+    row = [ex.id, "0001", "0123", "4567", "0009", "1111", None, None]
+    parsed = parse_upload("resultado", workbook_bytes("resultado", [row, row]))
+    with pytest.raises(HTTPException) as exc:
+        import_rows(db, actor(), "resultado", parsed)
+    assert exc.value.status_code == 409
+    assert db.query(ResultadoDigitadoModel).count() == 0
+
+
+def test_bulk_rifa_creates_draft_without_publishing(db):
+    from datetime import datetime, timedelta, timezone
+    from app.model.produto_model import ProdutoModel
+    from app.model.premio_model import PremioModel
+    from app.model.rifa_model import RifaModel, BilheteModel
+    from app.model.resultado_model import ExtracaoModel, RifaPremioModel
+
+    product = ProdutoModel(id_vendedor="003", nome="Produto", estoque_total=2,
+                           estoque_disponivel=1, usr_inclusao="003", usr_modificacao="003")
+    db.add(product)
+    db.flush()
+    premio = PremioModel(id_vendedor="003", id_produto=product.id,
+                         titulo="Premio", quantidade=1, status="DISPONIVEL",
+                         usr_inclusao="003", usr_modificacao="003")
+    db.add(premio)
+    ex = ExtracaoModel(modalidade="PT", data_extracao=datetime.utcnow() + timedelta(days=10),
+                       timezone="America/Sao_Paulo", status="PROGRAMADA",
+                       usr_inclusao="003", usr_modificacao="003")
+    db.add(ex)
+    db.commit()
+    cutoff = (datetime.now(timezone.utc) + timedelta(days=9)).isoformat()
+    parsed = parse_upload("rifa", workbook_bytes("rifa", [
+        ["003", premio.id, ex.id, "Rifa de teste", None, 10, 3.5, cutoff, 15],
+    ]))
+    result = import_rows(db, actor(), "rifa", parsed)
+    assert result["inseridos"] == 1
+    rifa = db.query(RifaModel).one()
+    assert rifa.status == "RASCUNHO"
+    assert db.query(BilheteModel).count() == 0
+    assert db.query(RifaPremioModel).count() == 1
