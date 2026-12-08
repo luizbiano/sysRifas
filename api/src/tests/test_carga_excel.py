@@ -101,3 +101,29 @@ def test_excel_formula_not_accepted():
             ["003", "=HYPERLINK(\"https://example.org\")", "Teste", "Casa", 15, None, 10],
         ]))
     assert ex.value.status_code == 422
+
+
+def test_federal_validates_weekday_and_brasilia_time():
+    from pydantic import ValidationError
+    from app.schema.extracao_schema import ExtracaoCreate
+    valid = ExtracaoCreate.model_validate({
+        "modalidade": "FED",
+        "data_extracao": "2027-01-06T20:00:00-03:00",
+    })
+    assert valid.data_extracao.hour == 23
+    for value in ("2027-01-09T20:00:00-03:00", "2027-01-06T19:59:00-03:00"):
+        with pytest.raises(ValidationError):
+            ExtracaoCreate.model_validate({"modalidade": "FED", "data_extracao": value})
+
+
+def test_bulk_extracao_rolls_back_duplicate(db):
+    from app.model.resultado_model import ExtracaoModel
+    data = [
+        ["FED", "2027-01-06T20:00:00-03:00", "America/Sao_Paulo"],
+        ["FED", "2027-01-06T20:00:00-03:00", "America/Sao_Paulo"],
+    ]
+    parsed = parse_upload("extracao", workbook_bytes("extracao", data))
+    with pytest.raises(HTTPException) as exc:
+        import_rows(db, actor(), "extracao", parsed)
+    assert exc.value.status_code == 409
+    assert db.query(ExtracaoModel).count() == 0
