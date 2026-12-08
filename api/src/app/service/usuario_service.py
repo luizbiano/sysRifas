@@ -101,12 +101,12 @@ class UsuarioService:
             db.add(user)
             db.flush()
             message = (
-                f"Ola, {user.nome}!\\n\\n"
-                "Seu cadastro de comprador no sysRifas foi realizado.\\n\\n"
-                f"Usuario: {email}\\n"
-                f"Senha temporaria: {temporary_password}\\n\\n"
-                "Acesse o sysRifas e altere sua senha no primeiro login.\\n"
-                "Se voce nao realizou este cadastro, entre em contato com o suporte.\\n"
+                f"Ola, {user.nome}!\n\n"
+                "Seu cadastro de comprador no sysRifas foi realizado.\n\n"
+                f"Usuario: {email}\n"
+                f"Senha temporaria: {temporary_password}\n\n"
+                "Acesse o sysRifas e altere sua senha no primeiro login.\n"
+                "Se voce nao realizou este cadastro, entre em contato com o suporte.\n"
             )
             send_email(email, "sysRifas - seu cadastro de comprador", message)
             db.commit()
