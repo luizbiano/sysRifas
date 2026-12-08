@@ -143,9 +143,8 @@ def parse_upload(entity, file_bytes):
                 payload = {k: v for k, v in normalized.items() if v is not None}
                 if entity == "resultado":
                     milhares = [payload.get(f"milhar_{i}") for i in range(1, 8)]
-                    if any(value is None for value in milhares[:5]) or any(
-                        value is not None for value in milhares[milhares.index(None) + 1:]
-                    ) if None in milhares else False:
+                    preenchidas = [v is not None for v in milhares]
+                    if not all(preenchidas[:5]) or preenchidas != sorted(preenchidas, reverse=True):
                         raise ValueError("Informe 5 a 7 milhares consecutivas")
                     payload = {
                         "id_extracao": payload["id_extracao"],
