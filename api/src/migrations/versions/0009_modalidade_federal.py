@@ -21,7 +21,6 @@ def upgrade():
 
 
 def downgrade():
-    op.execute("DELETE FROM extracao WHERE modalidade = 'FED' AND id NOT IN (SELECT id_extracao FROM rifa WHERE id_extracao IS NOT NULL)")
     op.drop_constraint("ck_extracao_modalidade", "extracao", type_="check")
     op.create_check_constraint(
         "ck_extracao_modalidade", "extracao",
