@@ -11,7 +11,7 @@ class ExtracaoModel(Base, AuditModel):
     __tablename__ = "extracao"
     __table_args__ = (
         UniqueConstraint("modalidade", "data_extracao", name="uq_extracao_modalidade_data"),
-        CheckConstraint("modalidade IN ('PPT','PTM','PT','PTV','PTN','COR')", name="ck_extracao_modalidade"),
+        CheckConstraint("modalidade IN ('PPT','PTM','PT','PTV','PTN','COR','FED')", name="ck_extracao_modalidade"),
         CheckConstraint("status IN ('PROGRAMADA','CANCELADA','CONCLUIDA')", name="ck_extracao_status"),
     )
     id = Column(String(36), primary_key=True, default=lambda: str(uuid4()))

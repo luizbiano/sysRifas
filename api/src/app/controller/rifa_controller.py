@@ -66,6 +66,28 @@ def search_buyers(
     return [{"id": u.id, "nome": u.nome, "email": u.email} for u in rows]
 
 
+
+@router.get("/{id}/imagem-premio", response_model=dict)
+def imagem_premio(
+    id: str,
+    db: Session = Depends(get_db),
+    actor: UsuarioLogado = Depends(require_active_session),
+):
+    """Imagem publica do produto vinculado ao premio principal de uma Rifa visivel."""
+    from app.model.premio_model import PremioModel
+    from app.model.produto_model import ProdutoModel
+
+    rifa = RifaService.get(db, actor, id)
+    image = db.query(ProdutoModel.imagem_url).join(
+        PremioModel, PremioModel.id_produto == ProdutoModel.id,
+    ).filter(
+        PremioModel.id == rifa.id_premio,
+        PremioModel.fl_delete == "F",
+        ProdutoModel.fl_delete == "F",
+    ).scalar()
+    return {"imagem_url": image if image and image.startswith(("https://", "http://")) else None}
+
+
 @router.get("/{id}", response_model=RifaResponse)
 def get_by_id(
     id: str,

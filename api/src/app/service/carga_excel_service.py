@@ -3,8 +3,9 @@
 Toda planilha e validada antes de gravar; qualquer falha provoca rollback
 integral. Operacao intencionalmente INSERT-only, limitada a 500 linhas.
 """
+import json
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 from io import BytesIO
 
 from fastapi import HTTPException
@@ -20,6 +21,13 @@ from app.model.perfil_model import PerfilModel
 from app.model.usuario_model import UsuarioModel
 from app.model.produto_model import ProdutoModel
 from app.model.premio_model import PremioModel
+from app.model.resultado_model import ExtracaoModel
+from app.model.resultado_digitado_model import ResultadoDigitadoModel
+from app.schema.extracao_schema import ExtracaoCreate
+from app.schema.resultado_digitado_schema import ResultadoDigitadoCreate
+from app.schema.rifa_schema import RifaCreate
+from app.service.rifa_service import RifaService
+from app.data.base_data import utc_now
 from app.schema.perfil_schema import PerfilCreate
 from app.schema.usuario_schema import UsuarioCreate
 from app.schema.produto_schema import ProdutoCreate
@@ -35,6 +43,9 @@ SCHEMAS = {
     "usuario": (UsuarioCreate, ["nome", "dt_nascimento", "email", "telefone", "senha", "id_perfil"]),
     "produto": (ProdutoCreate, ["id_vendedor", "nome", "descricao", "categoria", "valor_referencia", "imagem_url", "estoque_inicial"]),
     "premio": (PremioCreate, ["id_vendedor", "id_produto", "titulo", "descricao", "valor_estimado", "quantidade"]),
+    "extracao": (ExtracaoCreate, ["modalidade", "data_extracao", "timezone"]),
+    "resultado": (ResultadoDigitadoCreate, ["id_extracao", "milhar_1", "milhar_2", "milhar_3", "milhar_4", "milhar_5", "milhar_6", "milhar_7"]),
+    "rifa": (RifaCreate, ["id_vendedor", "id_premio", "id_extracao", "titulo", "descricao", "quantidade_bilhetes", "valor_bilhete", "data_encerramento", "reserva_minutos"]),
 }
 
 def check_entity(entity):
@@ -66,12 +77,52 @@ def build_template(entity):
         ("ID VENDEDOR", "Obrigatorio nas entidades Produto e Premio."),
         ("DATAS", "Usar AAAA-MM-DD no cadastro de Usuario."),
         ("SENHAS", "Evite armazenar senhas permanentes em planilhas; use senhas temporarias."),
+        ("EXTRACAO", "Datas no formato ISO 8601 com fuso, exemplo 2026-12-09T20:00:00-03:00."),
+        ("RESULTADO", "Informe 5 a 7 milhares de 4 digitos, com zeros a esquerda. Sem apuracao automatica."),
+        ("RIFA", "Importa rascunhos, uma premiacao principal por linha. IDs devem existir; nao publica ou vende bilhetes."),
     ]
     for i, (key, value) in enumerate(notes, start=1):
         instructions.cell(i, 1, key).font = Font(bold=True, color="286b24")
         instructions.cell(i, 2, value)
     instructions.column_dimensions["A"].width = 22
     instructions.column_dimensions["B"].width = 77
+    # Cada template traz uma linha demonstrativa apenas na aba de instrucoes.
+    # A primeira aba permanece vazia para evitar importar dados ficticios.
+    examples = {
+        "perfil": ["Vendedor Exemplo"],
+        "usuario": ["Maria Silva", "1990-05-15", "maria.exemplo@dominio.test",
+                    "11999999999", "SenhaTemporaria123!", "002"],
+        "produto": ["003", "Fone Bluetooth", "Fone sem fio", "Eletronicos",
+                    149.90, "https://example.org/fone.jpg", 10],
+        "premio": ["003", 1, "Fone Bluetooth", "Premio principal",
+                   149.90, 1],
+        "extracao": ["FED", "2027-01-06T20:00:00-03:00", "America/Sao_Paulo"],
+        "resultado": [1, "0001", "0123", "4567", "0009", "1111", None, None],
+        "rifa": ["003", 1, 1, "Rifa Fone Bluetooth", "Exemplo de rifa",
+                 100, 5.00, "2027-01-05T18:00:00-03:00", 15],
+    }
+    example_row = len(notes) + 3
+    instructions.cell(example_row, 1, "EXEMPLO DE PREENCHIMENTO").font = Font(
+        bold=True, color="286b24"
+    )
+    instructions.cell(
+        example_row + 1, 1,
+        "Dados ficticios: substitua IDs, datas e demais valores pelos dados reais. "
+        "Somente a primeira aba e importada.",
+    )
+    for index, column in enumerate(columns, start=1):
+        cell = instructions.cell(example_row + 3, index, column)
+        cell.font = Font(bold=True, color="F5E900")
+        cell.fill = PatternFill("solid", fgColor="252C25")
+        instructions.column_dimensions[cell.column_letter].width = min(
+            38, max(19, len(column) + 5)
+        )
+        example = instructions.cell(example_row + 4, index, examples[entity][index - 1])
+        example.number_format = "@" if column in (
+            "telefone", "milhar_1", "milhar_2", "milhar_3", "milhar_4",
+            "milhar_5", "milhar_6", "milhar_7",
+        ) else "General"
+    instructions.freeze_panes = f"A{example_row + 4}"
     stream = BytesIO()
     book.save(stream)
     stream.seek(0)
@@ -126,7 +177,21 @@ def parse_upload(entity, file_bytes):
                 normalized = {column: normalize(value) for column, value in zip(columns, values)}
                 # None: campos opcionais assumem default do schema; obrigatorios
                 # sao rejeitados pelo Pydantic.
-                row = schema.model_validate({k: v for k, v in normalized.items() if v is not None})
+                payload = {k: v for k, v in normalized.items() if v is not None}
+                if entity == "resultado":
+                    milhares = [payload.get(f"milhar_{i}") for i in range(1, 8)]
+                    preenchidas = [v is not None for v in milhares]
+                    if not all(preenchidas[:5]) or preenchidas != sorted(preenchidas, reverse=True):
+                        raise ValueError("Informe 5 a 7 milhares consecutivas")
+                    payload = {
+                        "id_extracao": payload.get("id_extracao"),
+                        "linhas": [{"posicao": i, "milhar": str(v).zfill(4)}
+                                   for i, v in enumerate(milhares, 1) if v is not None],
+                    }
+                elif entity == "rifa":
+                    payload["quantidade_premiacoes"] = 1
+                    payload["premiacoes"] = [{"posicao": 1, "id_premio": payload.get("id_premio")}]
+                row = schema.model_validate(payload)
                 rows.append((line, row))
             except ValidationError as exc:
                 # Nunca ecoar input_value: senhas de Usuario podem estar na planilha.
@@ -160,7 +225,7 @@ def import_rows(db, actor, entity, parsed_rows):
                 raise HTTPException(409, f"E-mail ja cadastrado: {existing[0]}")
             for line, row in parsed_rows:
                 UsuarioService._validate_role(db, row.id_perfil)
-        elif entity in ("produto", "premio"):
+        elif entity in ("produto", "premio", "rifa"):
             owners = {row.id_vendedor for _, row in parsed_rows}
             for owner in owners:
                 resolve_owner(db, actor, owner)
@@ -205,11 +270,41 @@ def import_rows(db, actor, entity, parsed_rows):
                     estoque_disponivel=row.estoque_inicial,
                     usr_inclusao=actor.id, usr_modificacao=actor.id,
                 )
-            else:
+            elif entity == "premio":
                 obj = PremioModel(
                     **data, status="DISPONIVEL",
                     usr_inclusao=actor.id, usr_modificacao=actor.id,
                 )
+            elif entity == "extracao":
+                if row.data_extracao <= utc_now():
+                    raise HTTPException(422, f"Linha {line}: extração deve ser futura")
+                obj = ExtracaoModel(
+                    **data, status="PROGRAMADA",
+                    usr_inclusao=actor.id, usr_modificacao=actor.id,
+                )
+            elif entity == "resultado":
+                extraction = db.query(ExtracaoModel).filter(
+                    ExtracaoModel.id == row.id_extracao,
+                    ExtracaoModel.fl_delete == "F",
+                ).with_for_update().first()
+                if not extraction:
+                    raise HTTPException(422, f"Linha {line}: extração inexistente")
+                if extraction.data_extracao > utc_now():
+                    raise HTTPException(409, f"Linha {line}: extração ainda não ocorreu")
+                obj = ResultadoDigitadoModel(
+                    id_extracao=extraction.id, chave_amostra=None,
+                    modalidade=extraction.modalidade,
+                    data_referencia=extraction.data_extracao.date(),
+                    data_extracao=extraction.data_extracao,
+                    linhas_json=json.dumps([x.model_dump() for x in row.linhas]),
+                    origem="MANUAL_TESTE", estado="TESTE", cadastrado_por=actor.id,
+                    usr_inclusao=actor.id, usr_modificacao=actor.id,
+                )
+            elif entity == "rifa":
+                # A mesma validacao de negocio do cadastro unitario, sem commit parcial.
+                RifaService.create(db, actor, row, commit=False)
+                created += 1
+                continue
             db.add(obj)
             db.flush()
             created += 1

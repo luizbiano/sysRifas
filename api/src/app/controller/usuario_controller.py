@@ -1,6 +1,8 @@
 from app.schema.pagination_schema import Page, page_response
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
+from app.model.usuario_model import UsuarioModel
 
 from app.core.database import get_db
 from app.core.dependencies import require_active_session, require_admin
@@ -54,6 +56,33 @@ def get_page(
 ):
     rows, total = UsuarioService.get_page(db, offset, limit)
     return page_response(rows, total, offset, limit)
+
+
+@router.get("/vendedores/lookup")
+def lookup_vendedores(
+    search: str = Query(default="", max_length=100),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    usuario: UsuarioLogado = Depends(require_admin),
+):
+    """Somente admin: vendedores ativos, ordenados por nome, sem dados sensiveis."""
+    query = db.query(UsuarioModel).filter(
+        UsuarioModel.id_perfil == "002",
+        UsuarioModel.fl_delete == "F",
+    )
+    term = search.strip()
+    if term:
+        query = query.filter(or_(
+            UsuarioModel.nome.ilike(f"%{term}%"),
+            UsuarioModel.email.ilike(f"%{term}%"),
+        ))
+    total = query.count()
+    rows = query.order_by(UsuarioModel.nome, UsuarioModel.id).offset(offset).limit(limit).all()
+    return {
+        "data": [{"id": row.id, "nome": row.nome, "email": row.email} for row in rows],
+        "total": total, "offset": offset, "limit": limit,
+    }
 
 
 @router.get("/{id}", response_model=UsuarioResponse)
