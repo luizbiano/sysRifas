@@ -2,7 +2,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.schema.rifa_schema import naive_utc
 
-MODALIDADES = ("PPT", "PTM", "PT", "PTV", "PTN", "COR")
+MODALIDADES = ("PPT", "PTM", "PT", "PTV", "PTN", "COR", "FED")
 
 
 class ExtracaoCreate(BaseModel):
