@@ -184,3 +184,35 @@ def test_bulk_rifa_creates_draft_without_publishing(db):
     assert rifa.status == "RASCUNHO"
     assert db.query(BilheteModel).count() == 0
     assert db.query(RifaPremioModel).count() == 1
+
+
+@pytest.mark.parametrize("entity", [
+    "perfil", "usuario", "produto", "premio",
+    "extracao", "resultado", "rifa",
+])
+def test_template_example_only_in_instructions(entity):
+    from openpyxl import load_workbook
+    from app.service.carga_excel_service import SCHEMAS
+
+    book = load_workbook(build_template(entity))
+    data_sheet = book.worksheets[0]
+    instructions = book["Instrucoes"]
+    columns = SCHEMAS[entity][1]
+
+    assert [cell.value for cell in data_sheet[1]] == columns
+    assert data_sheet.max_row == 1  # Nenhum dado ficticio sera importado.
+
+    header_matches = [
+        row[0].row for row in instructions.iter_rows()
+        if row[0].value == columns[0]
+        and [cell.value for cell in row[:len(columns)]] == columns
+    ]
+    assert len(header_matches) == 1
+    example_line = header_matches[0] + 1
+    example = [instructions.cell(example_line, index).value
+               for index in range(1, len(columns) + 1)]
+    assert any(value is not None for value in example)
+    assert len(example) == len(columns)
+    assert any("ficticios" in str(cell.value).lower()
+               for row in instructions.iter_rows() for cell in row if cell.value is not None)
+    book.close()
