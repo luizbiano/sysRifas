@@ -1,4 +1,10 @@
 from datetime import datetime, timezone
+import logging
+
+from app.core.email_sender import send_email
+from app.seed.initial_data import random_password
+
+logger = logging.getLogger(__name__)
 
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -67,6 +73,57 @@ class UsuarioService:
         return UsuarioService._create(
             db, dados, SeedConstants.COMPRADOR.PERFIL_ID, SeedConstants.SYSTEM.USER
         )
+
+    @staticmethod
+    def register_comprador_email(db, dados):
+        """Cria comprador com senha provisoria e solicita envio via MailerSend.
+
+        A conta somente e confirmada no banco apos aceite do provedor de email.
+        A transacao externa de email nao garante a entrega final.
+        """
+        UsuarioService._validate_role(db, SeedConstants.COMPRADOR.PERFIL_ID)
+        email = str(dados.email).strip().lower()
+        if UsuarioData.get_by_email(db, email):
+            raise HTTPException(409, "Este e-mail ja possui cadastro. Entre com sua conta.")
+
+        temporary_password = random_password()
+        try:
+            user = UsuarioModel(
+                id=UsuarioData.get_next_id(db),
+                nome=dados.nome.strip(), dt_nascimento=dados.dt_nascimento,
+                email=email, telefone=dados.telefone.strip(),
+                senha=hash_password(temporary_password),
+                alterar_senha="T",
+                id_perfil=SeedConstants.COMPRADOR.PERFIL_ID,
+                usr_inclusao=SeedConstants.SYSTEM.USER,
+                usr_modificacao=SeedConstants.SYSTEM.USER,
+            )
+            db.add(user)
+            db.flush()
+            message = (
+                f"Ola, {user.nome}!\n\n"
+                "Seu cadastro de comprador no sysRifas foi realizado.\n\n"
+                f"Usuario: {email}\n"
+                f"Senha temporaria: {temporary_password}\n\n"
+                "Acesse o sysRifas e altere sua senha no primeiro login.\n"
+                "Se voce nao realizou este cadastro, entre em contato com o suporte.\n"
+            )
+            send_email(email, "sysRifas - seu cadastro de comprador", message)
+            db.commit()
+            return {"message": "Cadastro realizado. Confira seu e-mail para acessar com a senha temporaria."}
+        except HTTPException:
+            db.rollback()
+            raise
+        except IntegrityError as exc:
+            db.rollback()
+            raise HTTPException(409, "Este e-mail ja possui cadastro.") from exc
+        except RuntimeError as exc:
+            db.rollback()
+            logger.warning("Cadastro de comprador sem confirmacao de envio (%s)", type(exc).__name__)
+            raise HTTPException(503, "Servico de e-mail indisponivel. Tente novamente mais tarde.") from None
+        except Exception:
+            db.rollback()
+            raise
 
     @staticmethod
     def create(db, actor, dados):

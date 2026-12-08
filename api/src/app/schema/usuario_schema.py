@@ -23,6 +23,18 @@ class CompradorRegister(BaseModel):
     senha: str = Field(min_length=12, max_length=128)
 
 
+
+class CompradorEmailRegister(BaseModel):
+    """Autocadastro publico com credenciais geradas exclusivamente no servidor."""
+    model_config = ConfigDict(extra="forbid")
+    nome: str = Field(min_length=2, max_length=100)
+    dt_nascimento: date
+    email: EmailStr
+    telefone: str = Field(min_length=8, max_length=20)
+
+
+
+
 class UsuarioMeUpdate(BaseModel):
     """Dados editaveis pelo proprio titular; sem permissao ou senha."""
     model_config = ConfigDict(extra="forbid")
