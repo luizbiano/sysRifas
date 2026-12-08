@@ -147,7 +147,7 @@ def parse_upload(entity, file_bytes):
                     if not all(preenchidas[:5]) or preenchidas != sorted(preenchidas, reverse=True):
                         raise ValueError("Informe 5 a 7 milhares consecutivas")
                     payload = {
-                        "id_extracao": payload["id_extracao"],
+                        "id_extracao": payload.get("id_extracao"),
                         "linhas": [{"posicao": i, "milhar": str(v).zfill(4)}
                                    for i, v in enumerate(milhares, 1) if v is not None],
                     }
