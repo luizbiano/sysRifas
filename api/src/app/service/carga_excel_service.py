@@ -86,6 +86,43 @@ def build_template(entity):
         instructions.cell(i, 2, value)
     instructions.column_dimensions["A"].width = 22
     instructions.column_dimensions["B"].width = 77
+    # Cada template traz uma linha demonstrativa apenas na aba de instrucoes.
+    # A primeira aba permanece vazia para evitar importar dados ficticios.
+    examples = {
+        "perfil": ["Vendedor Exemplo"],
+        "usuario": ["Maria Silva", "1990-05-15", "maria.exemplo@dominio.test",
+                    "11999999999", "SenhaTemporaria123!", "002"],
+        "produto": ["003", "Fone Bluetooth", "Fone sem fio", "Eletronicos",
+                    149.90, "https://example.org/fone.jpg", 10],
+        "premio": ["003", 1, "Fone Bluetooth", "Premio principal",
+                   149.90, 1],
+        "extracao": ["FED", "2027-01-06T20:00:00-03:00", "America/Sao_Paulo"],
+        "resultado": [1, "0001", "0123", "4567", "0009", "1111", None, None],
+        "rifa": ["003", 1, 1, "Rifa Fone Bluetooth", "Exemplo de rifa",
+                 100, 5.00, "2027-01-05T18:00:00-03:00", 15],
+    }
+    example_row = len(notes) + 3
+    instructions.cell(example_row, 1, "EXEMPLO DE PREENCHIMENTO").font = Font(
+        bold=True, color="286b24"
+    )
+    instructions.cell(
+        example_row + 1, 1,
+        "Dados ficticios: substitua IDs, datas e demais valores pelos dados reais. "
+        "Somente a primeira aba e importada.",
+    )
+    for index, column in enumerate(columns, start=1):
+        cell = instructions.cell(example_row + 3, index, column)
+        cell.font = Font(bold=True, color="F5E900")
+        cell.fill = PatternFill("solid", fgColor="252C25")
+        instructions.column_dimensions[cell.column_letter].width = min(
+            38, max(19, len(column) + 5)
+        )
+        example = instructions.cell(example_row + 4, index, examples[entity][index - 1])
+        example.number_format = "@" if column in (
+            "telefone", "milhar_1", "milhar_2", "milhar_3", "milhar_4",
+            "milhar_5", "milhar_6", "milhar_7",
+        ) else "General"
+    instructions.freeze_panes = f"A{example_row + 4}"
     stream = BytesIO()
     book.save(stream)
     stream.seek(0)
