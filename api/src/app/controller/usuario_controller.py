@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.core.dependencies import require_active_session, require_admin
 from app.schema.auth_schema import UsuarioLogado
 from app.schema.usuario_schema import (
-    CompradorRegister, UsuarioCreate, UsuarioMeUpdate, UsuarioResponse,
+    CompradorRegister, CompradorEmailRegister, UsuarioCreate, UsuarioMeUpdate, UsuarioResponse,
     UsuarioUpdateSchema,
 )
 from app.service.usuario_service import UsuarioService
@@ -20,6 +20,12 @@ router = APIRouter(prefix="/usuario", tags=["Usuario"])
 def register_comprador(dados: CompradorRegister, db: Session = Depends(get_db)):
     """Autocadastro publico, sempre com perfil Comprador (003)."""
     return UsuarioService.register_comprador(db, dados)
+
+
+@router.post("/register-email", status_code=201)
+def register_comprador_email(dados: CompradorEmailRegister, db: Session = Depends(get_db)):
+    """Cadastro publico de comprador com senha provisoria por e-mail."""
+    return UsuarioService.register_comprador_email(db, dados)
 
 
 @router.get("/me", response_model=UsuarioResponse)
