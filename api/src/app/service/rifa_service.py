@@ -54,7 +54,7 @@ class RifaService:
         return RifaService._get(db, id, actor)
 
     @staticmethod
-    def create(db, actor, data):
+    def create(db, actor, data, commit=True):
         owner = resolve_owner(db, actor, data.id_vendedor)
         try:
             if data.id_extracao is not None:
@@ -118,8 +118,11 @@ class RifaService:
                     id_rifa=rifa.id, posicao=1, id_premio=data.id_premio,
                     quantidade_reservada=0, usr_inclusao=actor.id, usr_modificacao=actor.id,
                 ))
-            db.commit()
-            db.refresh(rifa)
+            if commit:
+                db.commit()
+                db.refresh(rifa)
+            else:
+                db.flush()
             return rifa
         except Exception:
             db.rollback()
